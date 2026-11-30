@@ -1,4 +1,7 @@
 README.md
+pyproject.toml
+src/joseph_alpha/*.py
+tests/*.py
 LICENSE
 public-files.allow
 keywords/public-boundary.txt
