@@ -1,0 +1,40 @@
+{
+  "identity": [
+    "sma",
+    "1",
+    "simple_moving_average"
+  ],
+  "parameters": {
+    "window": 3
+  },
+  "fingerprint": "dbf949f8ab51ab4b73a07826c755888b434ae6c18cc29582970131307e318a16",
+  "schema": {
+    "end": "timestamp[us]",
+    "close": "double"
+  },
+  "input": {
+    "end": [
+      "2024-01-01T00:00:00",
+      "2024-01-02T00:00:00",
+      "2024-01-03T00:00:00",
+      "2024-01-04T00:00:00"
+    ],
+    "close": [
+      1.0,
+      2.0,
+      3.0,
+      4.0
+    ]
+  },
+  "expected": {
+    "sma": [
+      "NaN",
+      "NaN",
+      2.0,
+      3.0
+    ]
+  },
+  "tiers": {
+    "sma": "exact"
+  }
+}
