@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+python3 tools/check_public.py
+command -v joseph-dev >/dev/null 2>&1 || { printf '%s\n' 'joseph-dev is required for the pre-push check' >&2; exit 1; }
+joseph-dev check-keywords keywords/public-boundary.txt .
