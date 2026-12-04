@@ -15,9 +15,11 @@ BAR_SCHEMA = pa.schema([
     pa.field("high", pa.float64()),
     pa.field("low", pa.float64()),
     pa.field("close", pa.float64()),
+    pa.field("adj_close", pa.float64()),
     pa.field("volume", pa.float64()),
     pa.field("open_interest", pa.float64()),
     pa.field("freq", pa.string()),
+    pa.field("extra", pa.map_(pa.string(), pa.string())),
 ])
 
 

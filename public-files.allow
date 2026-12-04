@@ -10,3 +10,4 @@ keywords/public-boundary.txt
 tools/check_public.py
 .githooks/pre-push
 .github/workflows/ci.yml
+.gitignore

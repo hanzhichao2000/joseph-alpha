@@ -19,7 +19,10 @@ def test_bar_schema_matches_api_field_order_and_types():
     }
     assert BAR_SCHEMA.names == list(Bar.model_fields)
     for name, field in Bar.model_fields.items():
-        assert BAR_SCHEMA.field(name).type == compatible[field.annotation]
+        if name == "extra":
+            assert BAR_SCHEMA.field(name).type == pa.map_(pa.string(), pa.string())
+        else:
+            assert BAR_SCHEMA.field(name).type == compatible[field.annotation]
 
 
 def test_bar_dto_missing_numeric_values_remain_nan_not_null():
