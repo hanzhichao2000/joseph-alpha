@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+LINE_LIMIT_EXEMPT = {"uv.lock"}
+
 
 def main():
     root = Path(__file__).resolve().parent.parent
@@ -21,7 +23,7 @@ def main():
             errors.append(f"Binary file: {name}")
             continue
         text = data.decode("utf-8")
-        if len(text.splitlines()) > 200:
+        if len(text.splitlines()) > 200 and name not in LINE_LIMIT_EXEMPT:
             errors.append(f"Line limit exceeded: {name}")
         if name != "keywords/public-boundary.txt" and any(word.casefold() in (name + "\n" + text).casefold() for word in words):
             errors.append(f"Public boundary violation: {name}")
