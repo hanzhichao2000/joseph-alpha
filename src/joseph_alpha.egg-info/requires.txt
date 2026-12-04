@@ -1,0 +1,8 @@
+pyarrow
+numpy
+
+[dev]
+pytest>=8
+ruff==0.17.6
+mypy==2.4.1
+joseph-api @ git+https://github.com/hanzhichao2000/joseph-api.git@b79c2cc07772de4846a359f58d6f67337b3e8490
