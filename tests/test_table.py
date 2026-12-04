@@ -1,3 +1,4 @@
+import json
 import math
 from datetime import datetime
 
@@ -33,6 +34,7 @@ def test_bar_dto_missing_numeric_values_remain_nan_not_null():
     )
     row = bar.model_dump()
     row["exchange"] = bar.exchange.value
+    row["extra"] = json.dumps(row["extra"])
     table = pa.Table.from_pylist([row], schema=BAR_SCHEMA)
     for name in ("volume", "open_interest"):
         assert table[name].null_count == 0
