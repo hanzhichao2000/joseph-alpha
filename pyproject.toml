@@ -16,7 +16,7 @@ dev = [
     "pytest>=8",
     "ruff>=0.17.6",
     "mypy>=2.4.1",
-    "joseph-api @ git+https://github.com/hanzhichao2000/joseph-api.git@b79c2cc07772de4846a359f58d6f67337b3e8490",
+    "joseph-api @ git+https://github.com/hanzhichao2000/joseph-api.git@5b6cc904c353df718d94928267e2a4dbc5d5ec3c",
 ]
 
 [tool.setuptools.packages.find]
