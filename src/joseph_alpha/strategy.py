@@ -2,10 +2,38 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Protocol
 
 from .kernel import Kernel
+
+
+class Allocation(Protocol):
+    def target(
+        self, product: str, contract: str, weight: float, price: float, multiplier: float
+    ) -> float: ...
+
+
+class TargetContext(Protocol):
+    allocation: Allocation
+
+    def main(self, product: str, as_of: datetime) -> str | None: ...
+
+    def price(self, contract: str, as_of: datetime) -> float: ...
+
+    def multiplier(self, contract: str, as_of: datetime) -> float: ...
+
+
+@dataclass(frozen=True)
+class Target:
+    as_of: datetime
+    product: str
+    weight: float
+    contract: str | None = None
+    quantity: float | None = None
+    reason: str | None = None
 
 
 class Strategy:
@@ -89,3 +117,46 @@ class Strategy:
         the strategy's.
         """
         raise NotImplementedError("prepare must be implemented by the strategy")
+
+
+class WeightStrategy(Strategy):
+    name = "weight_strategy"
+    target_kind: ClassVar[str] = "weights"
+    products: ClassVar[tuple[str, ...]]
+    timezone: ClassVar[str]
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        products = getattr(cls, "products", None)
+        if (
+            not isinstance(products, tuple)
+            or not products
+            or any(not isinstance(product, str) or not product.strip() for product in products)
+        ):
+            raise ValueError("products must be a non-empty tuple of non-empty strings")
+        timezone = getattr(cls, "timezone", None)
+        if not isinstance(timezone, str) or not timezone.strip():
+            raise ValueError("timezone must be non-empty text")
+
+    def build_targets(
+        self, as_of: datetime, weights: Sequence[tuple[str, float]], context: TargetContext
+    ) -> list[Target]:
+        targets = []
+        for product, weight in weights:
+            contract = context.main(product, as_of)
+            if contract is None:
+                targets.append(
+                    Target(
+                        as_of, product, weight, reason="universe gap: no effective main contract"
+                    )
+                )
+                continue
+            quantity = context.allocation.target(
+                product,
+                contract,
+                weight,
+                context.price(contract, as_of),
+                context.multiplier(contract, as_of),
+            )
+            targets.append(Target(as_of, product, weight, contract, quantity))
+        return targets
