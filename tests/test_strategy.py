@@ -23,10 +23,8 @@ def test_strategy_contract():
             return [start, end]
 
         def prepare(self, start, end, events):
-            for symbol, quantity in events:
-                self.record_decision(
-                    start, datetime(2025, 1, 2, 9), symbol, quantity, weight=0.5, signal=1
-                )
+            for timestamp, symbol, weight in events:
+                self.record_decision(start, timestamp, symbol, weight=weight, signal=1)
             return events
 
     strategy = Example()
@@ -50,7 +48,11 @@ def test_strategy_contract():
     warmup = [date(2024, 12, 31)]
     strategy.plan(sessions, warmup)
     assert strategy.sessions == sessions and strategy.warmup_dates == warmup
-    events = [("A", 4), ("B", 0), ("C", 2)]
+    events = [
+        (datetime(2025, 1, 2, 9), "A", 0.4),
+        (datetime(2025, 1, 2, 10), "B", 0.0),
+        (datetime(2025, 1, 2, 11), "C", 0.2),
+    ]
     assert strategy.demands(sessions[0], sessions[0]) == sessions * 2
     assert strategy.prepare(sessions[0], sessions[0], events) == events
     assert [d["decision_id"] for d in strategy.decisions] == [
@@ -58,11 +60,11 @@ def test_strategy_contract():
         "2025-01-02#1",
         "2025-01-02#2",
     ]
-    assert [d["target_quantity"] for d in strategy.decisions] == [4, 0, 2]
-    assert strategy.decisions[0]["weight"] == 0.5
+    assert [d["weight"] for d in strategy.decisions] == [0.4, 0.0, 0.2]
+    assert all("quantity" not in d and "target_quantity" not in d for d in strategy.decisions)
     assert strategy.decisions[0]["inputs"] == {"signal": 1}
-    strategy.record_decision(date(2025, 1, 3), datetime(2025, 1, 2), "D", 1)
-    strategy.record_decision(date(2025, 1, 2), datetime(2025, 1, 3), "E", 1)
+    strategy.record_decision(date(2025, 1, 3), datetime(2025, 1, 2), "D", quantity=1)
+    strategy.record_decision(date(2025, 1, 2), datetime(2025, 1, 3), "E", quantity=1)
     assert [d["decision_id"] for d in strategy.decisions[-2:]] == ["2025-01-03#0", "2025-01-02#3"]
 
 
@@ -112,12 +114,26 @@ def test_decision_lists_are_not_shared():
         name = "bare"
 
     one, two = Bare(), Bare()
-    one.record_decision(date(2025, 1, 2), datetime(2025, 1, 2), "A", 0)
+    one.record_decision(date(2025, 1, 2), datetime(2025, 1, 2), "A", quantity=0)
     assert two.decisions == []
     assert one.decisions[0]["trading_date"] == date(2025, 1, 2)
     assert one.decisions[0]["timestamp"] == datetime(2025, 1, 2)
     assert one.decisions[0]["symbol"] == "A"
-    assert one.decisions[0]["weight"] is None
+    assert one.decisions[0]["quantity"] == 0
+    assert "weight" not in one.decisions[0]
     assert one.decisions[0]["inputs"] == {}
     assert not hasattr(one, "initial_capital")
     assert not hasattr(one, "commission_config")
+
+
+@pytest.mark.parametrize("values", [{}, {"weight": 0.5, "quantity": 2}])
+def test_decision_rejects_neither_or_both(values):
+    from joseph_alpha import Strategy
+
+    class Direct(Strategy):
+        name = "direct"
+
+    strategy = Direct()
+    with pytest.raises(ValueError):
+        strategy.record_decision(date(2025, 1, 2), datetime(2025, 1, 2), "A", **values)
+    assert strategy.decisions == []
