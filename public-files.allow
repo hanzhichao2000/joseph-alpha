@@ -1,5 +1,6 @@
 README.md
 pyproject.toml
+uv.lock
 src/joseph_alpha/*.py
 src/joseph_alpha/kernels/*.py
 src/joseph_alpha/vectors/sma/*.json

@@ -8,14 +8,14 @@ version = "0.3.1"
 description = "Factor protocols and reference backend"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["pyarrow", "numpy"]
+dependencies = ["pyarrow>=26.0.1", "numpy>=2.4.6"]
 license = {text = "Apache-2.0"}
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8",
-    "ruff==0.17.6",
-    "mypy==2.4.1",
+    "ruff>=0.17.6",
+    "mypy>=2.4.1",
     "joseph-api @ git+https://github.com/hanzhichao2000/joseph-api.git@b79c2cc07772de4846a359f58d6f67337b3e8490",
 ]
 
