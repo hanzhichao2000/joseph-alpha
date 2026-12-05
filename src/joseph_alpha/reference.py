@@ -26,6 +26,27 @@ class ReferenceExecutor:
     def __init__(self, strict_order: bool = False) -> None:
         self.strict_order = strict_order
 
+    def incremental(self, table: pa.Table, kernel: Kernel) -> pa.Table:
+        """Compute bar by bar from admitted history; causal kernels match one pass."""
+        if not table.num_rows:
+            return self.compute(table, kernel)
+        if self.strict_order and "end" in table.column_names:
+            end = table["end"]
+            if pa.types.is_timestamp(end.type) and not end.null_count:
+                ends = end.cast(pa.int64()).to_pylist()
+                if any(left >= right for left, right in pairwise(ends)):
+                    raise AlphaError("source_order_violation:end")
+        capability = kernel.capability
+        rows = []
+        for i in range(table.num_rows):
+            start = 0
+            if capability.context_mode == "bounded":
+                assert capability.context_window is not None
+                start = max(0, i - capability.context_window.bars)
+            result = self.compute(table.slice(start, i - start + 1), kernel)
+            rows.append(result.slice(result.num_rows - 1, 1))
+        return pa.concat_tables(rows).combine_chunks()
+
     def compute(
         self, table: pa.Table, kernel: Kernel, *, expected_identity: Identity | None = None
     ) -> pa.Table:

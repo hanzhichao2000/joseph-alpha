@@ -12,8 +12,6 @@ class Strategy:
     name: ClassVar[str]
     decision_timing: ClassVar[str] = "next_open"
     session_admission: ClassVar[bool] = False
-    initial_capital: float
-    commission_config: Any
     planning: ClassVar[str] = "none"
     warmup_sessions: ClassVar[int] = 0
     factors: ClassVar[tuple[Kernel, ...]] = ()
@@ -62,25 +60,32 @@ class Strategy:
         trading_date: date,
         timestamp: datetime,
         symbol: str,
-        target_quantity: float,
         weight: float | None = None,
+        quantity: float | None = None,
         **inputs: Any,
     ) -> None:
+        if (weight is None) == (quantity is None):
+            raise ValueError("exactly one of weight and quantity is required")
         index = sum(record["trading_date"] == trading_date for record in self.decisions)
-        self.decisions.append(
-            {
-                "decision_id": f"{trading_date}#{index}",
-                "trading_date": trading_date,
-                "timestamp": timestamp,
-                "symbol": symbol,
-                "target_quantity": target_quantity,
-                "weight": weight,
-                "inputs": inputs,
-            }
-        )
+        record = {
+            "decision_id": f"{trading_date}#{index}",
+            "trading_date": trading_date,
+            "timestamp": timestamp,
+            "symbol": symbol,
+            "inputs": inputs,
+        }
+        if weight is not None:
+            record["weight"] = weight
+        else:
+            record["quantity"] = quantity
+        self.decisions.append(record)
 
     def demands(self, start: date, end: date) -> Any:
         raise NotImplementedError("demands must be implemented by the strategy")
 
     def prepare(self, start: date, end: date, events: Any) -> Any:
+        """Yield ordered (timestamp, product, weight) targets per replay day, or prepare
+        replay days for direct-quantity strategies. Execution inputs and money are not
+        the strategy's.
+        """
         raise NotImplementedError("prepare must be implemented by the strategy")
