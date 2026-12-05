@@ -13,7 +13,9 @@ IDENTITY = ("sma", "1", "simple_moving_average")
 
 
 def run(path, backend=None, kernels=None):
-    return run_vectors(path, backend or ReferenceExecutor(), kernels or {IDENTITY: SimpleMovingAverageKernel(3)})
+    return run_vectors(
+        path, backend or ReferenceExecutor(), kernels or {IDENTITY: SimpleMovingAverageKernel(3)}
+    )
 
 
 def vector_dir(tmp_path, change):
@@ -48,7 +50,9 @@ def test_frozen_vector_runs_on_reference_backend():
 
 def test_external_directory_and_identity_selection(tmp_path):
     path = vector_dir(tmp_path, lambda v: None)
-    reports = run(path, kernels={IDENTITY: SimpleMovingAverageKernel(3), ("other", "1", "k"): object()})
+    reports = run(
+        path, kernels={IDENTITY: SimpleMovingAverageKernel(3), ("other", "1", "k"): object()}
+    )
     assert len(reports) == 1
     with pytest.raises(VectorMismatch):
         run(path, kernels={("other", "1", "k"): SimpleMovingAverageKernel(3)})
@@ -64,6 +68,7 @@ def test_rejects_parameter_or_fingerprint_mismatch(tmp_path, field, value):
 def test_exact_tier_nan_position_is_significant(tmp_path):
     def mutate(v):
         v["expected"]["sma"] = ["NaN", 2.0, "NaN", 3.0]
+
     with pytest.raises(VectorMismatch):
         run(vector_dir(tmp_path, mutate))
 
@@ -73,6 +78,7 @@ def test_absolute_tolerance_boundary(tmp_path, expected, passes):
     def mutate(v):
         v["tiers"]["sma"] = "abs:0.125"
         v["expected"]["sma"][2] = expected
+
     path = vector_dir(tmp_path, mutate)
     if passes:
         run(path)
@@ -86,6 +92,7 @@ def test_order_checked_before_backend_call(tmp_path, end):
     class NeverCalled:
         def compute(self, *args, **kwargs):
             pytest.fail("backend called on unordered input")
+
     path = vector_dir(tmp_path, lambda v: v["input"]["end"].__setitem__(1, end))
     with pytest.raises(VectorMismatch, match="source_order_violation:end"):
         run(path, backend=NeverCalled())
@@ -94,6 +101,7 @@ def test_order_checked_before_backend_call(tmp_path, end):
 def test_null_is_distinct_from_nan(tmp_path):
     def mutate(v):
         v["expected"]["sma"][0] = None
+
     with pytest.raises(VectorMismatch):
         run(vector_dir(tmp_path, mutate))
 
@@ -131,7 +139,10 @@ def test_backend_accepts_chunked_end_with_matching_type_and_values(tmp_path):
             end = result["end"].chunk(0)
             return result.set_column(0, "end", pa.chunked_array([end.slice(0, 2), end.slice(2)]))
 
-    assert run(vector_dir(tmp_path, lambda v: None), backend=ChunkedEndBackend())[0]["status"] == "passed"
+    assert (
+        run(vector_dir(tmp_path, lambda v: None), backend=ChunkedEndBackend())[0]["status"]
+        == "passed"
+    )
 
 
 def test_backend_failure_is_reported_as_vector_mismatch(tmp_path):

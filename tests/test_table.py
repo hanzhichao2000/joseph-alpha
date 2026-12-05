@@ -28,9 +28,16 @@ def test_bar_schema_matches_api_field_order_and_types():
 
 def test_bar_dto_missing_numeric_values_remain_nan_not_null():
     bar = Bar(
-        symbol="X", exchange=next(iter(Exchange)), start=datetime(2024, 1, 1),
-        end=datetime(2024, 1, 2), open=1, high=2, low=0, close=1,
-        volume=None, open_interest=None,
+        symbol="X",
+        exchange=next(iter(Exchange)),
+        start=datetime(2024, 1, 1),
+        end=datetime(2024, 1, 2),
+        open=1,
+        high=2,
+        low=0,
+        close=1,
+        volume=None,
+        open_interest=None,
     )
     row = bar.model_dump()
     row["exchange"] = bar.exchange.value
@@ -51,18 +58,22 @@ def test_arrow_type_canonicalization():
 
 def test_numeric_view_shares_arrow_buffer_and_preserves_nan():
     values = pa.array([1.0, float("nan"), 3.0], type=pa.float64())
-    table = pa.table({"end": pa.array([datetime(2024, 1, 1)] * 3, type=pa.timestamp("us")),
-                      "factor": values})
+    table = pa.table(
+        {"end": pa.array([datetime(2024, 1, 1)] * 3, type=pa.timestamp("us")), "factor": values}
+    )
     views = to_numpy(table)
     assert list(views) == ["factor"]
     assert np.shares_memory(views["factor"], np.frombuffer(values.buffers()[1], dtype=np.float64))
     assert np.isnan(views["factor"][1])
 
 
-@pytest.mark.parametrize("values", [
-    pa.chunked_array([[1.0], [2.0]]),
-    pa.chunked_array([[1.0, None]]),
-])
+@pytest.mark.parametrize(
+    "values",
+    [
+        pa.chunked_array([[1.0], [2.0]]),
+        pa.chunked_array([[1.0, None]]),
+    ],
+)
 def test_numeric_view_refuses_inputs_that_cannot_be_zero_copy(values):
     with pytest.raises((ValueError, pa.ArrowInvalid)):
         to_numpy(pa.table({"factor": values}))

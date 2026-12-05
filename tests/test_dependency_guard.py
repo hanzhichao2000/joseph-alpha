@@ -7,6 +7,12 @@ SOURCE = Path(__file__).resolve().parents[1] / "src" / "joseph_alpha"
 def test_source_has_no_forbidden_runtime_imports():
     modules = list(SOURCE.rglob("*.py"))
     assert modules, "No source modules found"
+    from joseph_alpha import Allocation, Target, TargetContext, WeightStrategy
+
+    assert all(
+        item.__module__ == "joseph_alpha.strategy"
+        for item in (Allocation, Target, TargetContext, WeightStrategy)
+    )
     violations = []
     for path in modules:
         for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):

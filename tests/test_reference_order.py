@@ -10,7 +10,9 @@ def reference_kernel(request):
     return TestKernel(request.param)
 
 
-@pytest.mark.parametrize("ends", [[253402300800, 253402300801, 253402300802], [-62135596801, -62135596800, -62135596799]])
+@pytest.mark.parametrize(
+    "ends", [[253402300800, 253402300801, 253402300802], [-62135596801, -62135596800, -62135596799]]
+)
 def test_strict_order_accepts_arrow_timestamps_outside_datetime_range(reference_kernel, ends):
     source = bars().set_column(0, "end", pa.array(ends, type=pa.timestamp("s")))
     result = ReferenceExecutor(strict_order=True).compute(source, reference_kernel)

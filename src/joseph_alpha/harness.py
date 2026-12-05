@@ -64,7 +64,9 @@ def _run(vector: dict[str, Any], backend: Backend, kernels: Mapping[Identity, Ke
         data_type = parse_arrow_type(arrow_type)
         values = inputs[name]
         if pa.types.is_timestamp(data_type):
-            values = [datetime.fromisoformat(value) if value is not None else None for value in values]
+            values = [
+                datetime.fromisoformat(value) if value is not None else None for value in values
+            ]
         arrays.append(pa.array(values, type=data_type))
     table = pa.Table.from_arrays(arrays, names=list(schema))
     ends = table["end"].to_pylist()

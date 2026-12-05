@@ -105,9 +105,14 @@ def test_float32_default_fills_nulls_with_arrow_rounded_value():
 
     class NullKernel:
         capability = Capability(
-            "factor", "1", "kernel", (), (),
+            "factor",
+            "1",
+            "kernel",
+            (),
+            (),
             (FactorOutputSpec("value", "float32", True, 0.1),),
-            "bounded", ContextWindow(0),
+            "bounded",
+            ContextWindow(0),
         )
 
         def compute(self, table):
