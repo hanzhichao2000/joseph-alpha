@@ -110,3 +110,20 @@ def test_inherited_strategy_methods_remain_unimplemented():
         strategy.demands(None, None)
     with pytest.raises(NotImplementedError, match="prepare"):
         strategy.prepare(None, None, [])
+
+
+def test_build_targets_cannot_be_overridden() -> None:
+    with pytest.raises(TypeError, match="build_targets is final"):
+
+        class Rogue(WeightStrategy):
+            products = ("IF",)
+            timezone = "Asia/Shanghai"
+
+            def build_targets(self, as_of, weights, context):  # type: ignore[override]
+                return []
+
+            def demands(self, start, end):
+                return []
+
+            def prepare(self, start, end, events):
+                return {}

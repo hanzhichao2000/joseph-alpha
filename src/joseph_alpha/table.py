@@ -6,21 +6,23 @@ import numpy as np
 import numpy.typing as npt
 import pyarrow as pa  # type: ignore[import-untyped]
 
-BAR_SCHEMA = pa.schema([
-    pa.field("symbol", pa.string()),
-    pa.field("exchange", pa.string()),
-    pa.field("start", pa.timestamp("us")),
-    pa.field("end", pa.timestamp("us")),
-    pa.field("open", pa.float64()),
-    pa.field("high", pa.float64()),
-    pa.field("low", pa.float64()),
-    pa.field("close", pa.float64()),
-    pa.field("adj_close", pa.float64()),
-    pa.field("volume", pa.float64()),
-    pa.field("open_interest", pa.float64()),
-    pa.field("freq", pa.string()),
-    pa.field("extra", pa.string()),
-])
+BAR_SCHEMA = pa.schema(
+    [
+        pa.field("symbol", pa.string()),
+        pa.field("exchange", pa.string()),
+        pa.field("start", pa.timestamp("us")),
+        pa.field("end", pa.timestamp("us")),
+        pa.field("open", pa.float64()),
+        pa.field("high", pa.float64()),
+        pa.field("low", pa.float64()),
+        pa.field("close", pa.float64()),
+        pa.field("adj_close", pa.float64()),
+        pa.field("volume", pa.float64()),
+        pa.field("open_interest", pa.float64()),
+        pa.field("freq", pa.string()),
+        pa.field("extra", pa.string()),
+    ]
+)
 
 
 def parse_arrow_type(value: str) -> pa.DataType:

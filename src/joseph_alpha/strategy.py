@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Any, ClassVar, Protocol
+from typing import Any, ClassVar, Protocol, final
 
 from .kernel import Kernel
 
@@ -137,7 +137,12 @@ class WeightStrategy(Strategy):
         timezone = getattr(cls, "timezone", None)
         if not isinstance(timezone, str) or not timezone.strip():
             raise ValueError("timezone must be non-empty text")
+        if "build_targets" in cls.__dict__:
+            raise TypeError(
+                "build_targets is final: the sizing authority is the injected allocation"
+            )
 
+    @final
     def build_targets(
         self, as_of: datetime, weights: Sequence[tuple[str, float]], context: TargetContext
     ) -> list[Target]:
