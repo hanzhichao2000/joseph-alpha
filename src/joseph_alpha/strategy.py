@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
+from inspect import getattr_static, signature
 from typing import Any, ClassVar, Protocol, final
 
 from .kernel import Kernel
@@ -42,6 +43,8 @@ class Strategy:
     session_admission: ClassVar[bool] = False
     planning: ClassVar[str] = "none"
     warmup_sessions: ClassVar[int] = 0
+    clock: ClassVar[str | None] = None
+    lookback_sessions: ClassVar[int] = 0
     factors: ClassVar[tuple[Kernel, ...]] = ()
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
@@ -52,6 +55,10 @@ class Strategy:
             raise TypeError("warmup_sessions must be a non-negative integer")
         if cls.warmup_sessions < 0:
             raise ValueError("warmup_sessions must be a non-negative integer")
+        if isinstance(cls.lookback_sessions, bool) or not isinstance(cls.lookback_sessions, int):
+            raise TypeError("lookback_sessions must be a non-negative integer")
+        if cls.lookback_sessions < 0:
+            raise ValueError("lookback_sessions must be a non-negative integer")
 
     def __init__(self) -> None:
         self.sessions: list[date] = []
@@ -111,11 +118,12 @@ class Strategy:
     def demands(self, start: date, end: date) -> Any:
         raise NotImplementedError("demands must be implemented by the strategy")
 
+    def decide(self, as_of: datetime, data: Any) -> Sequence[tuple[str, float]]:
+        """Return ordered (product, weight) decisions from the injected as-of data."""
+        raise NotImplementedError("decide must be implemented by the strategy")
+
     def prepare(self, start: date, end: date, events: Any) -> Any:
-        """Yield ordered (timestamp, product, weight) targets per replay day, or prepare
-        replay days for direct-quantity strategies. Execution inputs and money are not
-        the strategy's.
-        """
+        """Prepare replay days for direct-quantity strategies."""
         raise NotImplementedError("prepare must be implemented by the strategy")
 
 
@@ -141,6 +149,17 @@ class WeightStrategy(Strategy):
             raise TypeError(
                 "build_targets is final: the sizing authority is the injected allocation"
             )
+        if not isinstance(cls.clock, str) or not cls.clock.strip():
+            raise ValueError("clock must be non-empty text")
+        if not callable(cls.decide) or cls.decide is Strategy.decide:
+            raise TypeError("decide must be implemented by the strategy")
+        try:
+            method = getattr_static(cls, "decide")
+            if hasattr(method, "__get__"):
+                method = method.__get__(object(), cls)
+            signature(method).bind(object(), object())
+        except (TypeError, ValueError) as exc:
+            raise TypeError("decide must accept as_of and data as positional arguments") from exc
 
     @final
     def build_targets(
