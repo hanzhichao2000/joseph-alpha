@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
+from inspect import getattr_static, signature
 from typing import Any, ClassVar, Protocol, final
 
 from .kernel import Kernel
@@ -152,6 +153,13 @@ class WeightStrategy(Strategy):
             raise ValueError("clock must be non-empty text")
         if not callable(cls.decide) or cls.decide is Strategy.decide:
             raise TypeError("decide must be implemented by the strategy")
+        try:
+            method = getattr_static(cls, "decide")
+            if hasattr(method, "__get__"):
+                method = method.__get__(object(), cls)
+            signature(method).bind(object(), object())
+        except (TypeError, ValueError) as exc:
+            raise TypeError("decide must accept as_of and data as positional arguments") from exc
 
     @final
     def build_targets(
