@@ -81,6 +81,8 @@ def test_defaults_and_abstract_methods():
     assert strategy.sessions == strategy.warmup_dates == strategy.decisions == []
     assert strategy.describe()["factors"] == []
     assert strategy.describe()["parameters"] == {}
+    with pytest.raises(NotImplementedError, match="decide"):
+        strategy.decide(datetime(2025, 1, 2), {})
     for method, args in ((strategy.demands, (None, None)), (strategy.prepare, (None, None, []))):
         with pytest.raises(NotImplementedError, match=method.__name__):
             method(*args)

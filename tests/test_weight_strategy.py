@@ -10,6 +10,56 @@ class Example(WeightStrategy):
     name = "example"
     products = ("A", "B")
     timezone = "UTC"
+    clock = "signal-bars"
+    lookback_sessions = 1
+
+    def decide(self, as_of, data):
+        weights = data[self.clock][as_of]
+        for product, weight in weights:
+            self.record_decision(as_of.date(), as_of, product, weight=weight)
+        return weights
+
+
+def test_weight_strategy_decides_and_records_each_target_in_order():
+    first = datetime(2025, 1, 2, 9, 35, tzinfo=UTC)
+    second = datetime(2025, 1, 2, 15, tzinfo=UTC)
+    strategy = Example()
+    view = {"signal-bars": {first: [("B", 0.25), ("A", 0.0)], second: [("A", 0.5)]}}
+
+    assert strategy.decide(first, view) == [("B", 0.25), ("A", 0.0)]
+    assert strategy.decide(second, view) == [("A", 0.5)]
+    assert [(d["timestamp"], d["symbol"], d["weight"]) for d in strategy.decisions] == [
+        (first, "B", 0.25),
+        (first, "A", 0.0),
+        (second, "A", 0.5),
+    ]
+    assert [d["decision_id"] for d in strategy.decisions] == [
+        "2025-01-02#0",
+        "2025-01-02#1",
+        "2025-01-02#2",
+    ]
+
+
+@pytest.mark.parametrize("clock", [None, "", " ", 1])
+def test_weight_strategy_rejects_invalid_clock(clock):
+    with pytest.raises(ValueError, match="clock"):
+        type("Invalid", (Example,), {"clock": clock})
+
+
+@pytest.mark.parametrize("lookback", [-1, 0.5, True])
+def test_weight_strategy_rejects_invalid_lookback(lookback):
+    with pytest.raises((ValueError, TypeError), match="lookback_sessions"):
+        type("Invalid", (Example,), {"lookback_sessions": lookback})
+
+
+@pytest.mark.parametrize("overrides", [{}, {"decide": None}])
+def test_weight_strategy_rejects_missing_decision_method(overrides):
+    with pytest.raises(TypeError, match="decide"):
+        type(
+            "Invalid",
+            (WeightStrategy,),
+            {"products": ("A",), "timezone": "UTC", "clock": "signal-bars", **overrides},
+        )
 
 
 class FakeAllocation:
@@ -33,11 +83,11 @@ class FakeContext:
 
     def price(self, contract, as_of):
         self.calls.append(("price", contract, as_of))
-        return {"A1": 10.0, "B1": 20.0}[contract]
+        return {"A1": 10.0, "A2": 12.0, "B1": 20.0}[contract]
 
     def multiplier(self, contract, as_of):
         self.calls.append(("multiplier", contract, as_of))
-        return {"A1": 2.0, "B1": 3.0}[contract]
+        return {"A1": 2.0, "A2": 3.0, "B1": 3.0}[contract]
 
 
 def test_build_targets_preserves_order_and_delegates_allocation():
@@ -66,6 +116,25 @@ def test_build_targets_preserves_order_and_delegates_allocation():
     )
     with pytest.raises(FrozenInstanceError):
         expected[0].weight = 1.0
+
+
+def test_build_targets_resolves_new_main_contract_even_with_unchanged_weight():
+    before = datetime(2025, 1, 2, tzinfo=UTC)
+    after = datetime(2025, 1, 3, tzinfo=UTC)
+
+    class RollingContext(FakeContext):
+        def main(self, product, as_of):
+            return "A1" if as_of < after else "A2"
+
+    strategy = Example()
+    context = RollingContext()
+    weights = [("A", 0.5)]
+    assert strategy.build_targets(before, weights, context) == [
+        Target(before, "A", 0.5, "A1", 10.0),
+    ]
+    assert strategy.build_targets(after, weights, context) == [
+        Target(after, "A", 0.5, "A2", 18.0),
+    ]
 
 
 def test_gap_does_not_prevent_other_target():
