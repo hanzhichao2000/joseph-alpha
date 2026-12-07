@@ -8,6 +8,7 @@ from datetime import date, datetime
 from inspect import getattr_static, signature
 from typing import Any, ClassVar, Protocol, final
 
+from ._decisions import _Decisions
 from .kernel import Kernel
 
 
@@ -38,6 +39,7 @@ class Target:
 
 
 class Strategy:
+    """Recorded decisions are append-only records and must not be edited in place."""
     name: ClassVar[str]
     decision_timing: ClassVar[str] = "next_open"
     session_admission: ClassVar[bool] = False
@@ -46,25 +48,23 @@ class Strategy:
     clock: ClassVar[str | None] = None
     lookback_sessions: ClassVar[int] = 0
     factors: ClassVar[tuple[Kernel, ...]] = ()
+    decisions = _Decisions()
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         if not isinstance(getattr(cls, "name", None), str) or not cls.name.strip():
             raise ValueError("name must be non-empty text")
-        if isinstance(cls.warmup_sessions, bool) or not isinstance(cls.warmup_sessions, int):
-            raise TypeError("warmup_sessions must be a non-negative integer")
-        if cls.warmup_sessions < 0:
-            raise ValueError("warmup_sessions must be a non-negative integer")
-        if isinstance(cls.lookback_sessions, bool) or not isinstance(cls.lookback_sessions, int):
-            raise TypeError("lookback_sessions must be a non-negative integer")
-        if cls.lookback_sessions < 0:
-            raise ValueError("lookback_sessions must be a non-negative integer")
+        for field in ("warmup_sessions", "lookback_sessions"):
+            value = getattr(cls, field)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise TypeError(f"{field} must be a non-negative integer")
+            if value < 0:
+                raise ValueError(f"{field} must be a non-negative integer")
 
     def __init__(self) -> None:
         self.sessions: list[date] = []
         self.warmup_dates: list[date] = []
-        self.decisions: list[dict[str, Any]] = []
-        self._decision_counts: dict[date, int] = {}
+        self.decisions = []
 
     def plan(self, sessions: list[date], warmup_sessions: list[date]) -> None:
         self.sessions = sessions
@@ -102,7 +102,7 @@ class Strategy:
     ) -> None:
         if (weight is None) == (quantity is None):
             raise ValueError("exactly one of weight and quantity is required")
-        index = self._decision_counts.get(trading_date, 0)
+        index = self.decisions.index_for(trading_date)
         record = {
             "decision_id": f"{trading_date}#{index}",
             "trading_date": trading_date,
@@ -110,12 +110,10 @@ class Strategy:
             "symbol": symbol,
             "inputs": inputs,
         }
-        if weight is not None:
-            record["weight"] = weight
-        else:
-            record["quantity"] = quantity
+        record["weight" if weight is not None else "quantity"] = (
+            weight if weight is not None else quantity
+        )
         self.decisions.append(record)
-        self._decision_counts[trading_date] = index + 1
 
     def demands(self, start: date, end: date) -> Any:
         raise NotImplementedError("demands must be implemented by the strategy")
