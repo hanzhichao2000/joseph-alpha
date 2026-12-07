@@ -64,6 +64,7 @@ class Strategy:
         self.sessions: list[date] = []
         self.warmup_dates: list[date] = []
         self.decisions: list[dict[str, Any]] = []
+        self._decision_counts: dict[date, int] = {}
 
     def plan(self, sessions: list[date], warmup_sessions: list[date]) -> None:
         self.sessions = sessions
@@ -101,7 +102,7 @@ class Strategy:
     ) -> None:
         if (weight is None) == (quantity is None):
             raise ValueError("exactly one of weight and quantity is required")
-        index = sum(record["trading_date"] == trading_date for record in self.decisions)
+        index = self._decision_counts.get(trading_date, 0)
         record = {
             "decision_id": f"{trading_date}#{index}",
             "trading_date": trading_date,
@@ -114,6 +115,7 @@ class Strategy:
         else:
             record["quantity"] = quantity
         self.decisions.append(record)
+        self._decision_counts[trading_date] = index + 1
 
     def demands(self, start: date, end: date) -> Any:
         raise NotImplementedError("demands must be implemented by the strategy")

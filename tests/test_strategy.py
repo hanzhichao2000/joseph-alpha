@@ -68,6 +68,38 @@ def test_strategy_contract():
     assert [d["decision_id"] for d in strategy.decisions[-2:]] == ["2025-01-03#0", "2025-01-02#3"]
 
 
+def test_decision_ids_match_prior_records_for_interleaved_dates():
+    from joseph_alpha import Strategy
+
+    class Bare(Strategy):
+        name = "bare"
+
+    strategy = Bare()
+    dates = [date(2025, 1, day) for day in (2, 3, 4, 5, 6)]
+    for i in range(3000):
+        trading_date = dates[(i * 7 + i // 13) % len(dates)]
+        index = sum(record["trading_date"] == trading_date for record in strategy.decisions)
+        strategy.record_decision(trading_date, datetime(2025, 1, 2), "A", weight=0.5)
+        assert strategy.decisions[-1]["decision_id"] == f"{trading_date}#{index}"
+
+
+def test_record_decision_does_not_scan_previous_records():
+    from joseph_alpha import Strategy
+
+    class Bare(Strategy):
+        name = "bare"
+
+    class NoIterationList(list):
+        def __iter__(self):
+            raise AssertionError("previous decisions must not be scanned")
+
+    strategy = Bare()
+    strategy.decisions = NoIterationList()
+    strategy.record_decision(date(2025, 1, 2), datetime(2025, 1, 2), "A", weight=0.5)
+    strategy.record_decision(date(2025, 1, 2), datetime(2025, 1, 2), "A", weight=0.5)
+    assert strategy.decisions[-1]["decision_id"] == "2025-01-02#1"
+
+
 def test_defaults_and_abstract_methods():
     from joseph_alpha import Strategy
 
