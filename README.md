@@ -32,3 +32,14 @@ loader = DataLoader(FactorRows(), batch_size=64, shuffle=False)
 ```
 
 The view itself is zero-copy; batching or tensor conversion by PyTorch may copy.
+
+## Spot targets
+
+`build_spot_targets(as_of, weights, allocation, identities)` assembles ordered,
+immutable `SpotTarget` values from strategy weights. Mini supplies an allocation
+callable `(product, weight) -> allocated_weight` and a mapping from product to
+admitted spot identity. Weights and allocated weights must be finite; missing or
+empty identities are rejected. Zero weights are retained. These targets contain
+no quantity: Mini owns subsequent order and funding decisions, while asset rules
+and fees remain outside Alpha. This path does not resolve futures contracts or
+read prices. The existing `WeightStrategy.build_targets` futures path is unchanged.
