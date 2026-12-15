@@ -4,8 +4,9 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import Enum
 from pathlib import Path
 
@@ -131,13 +132,36 @@ class IsolationControls:
                 "-c",
                 "pass",
             ]
-            if not _probe(command):
-                raise AlphaError("isolation_unavailable:bwrap")
+            with tempfile.TemporaryDirectory() as directory:
+                candidate = Path(directory) / "kernel.py"
+                candidate.write_text("pass\n", encoding="utf-8")
+                separator = command.index("--")
+                command[separator:separator] = ["--ro-bind", str(candidate), "/candidate/kernel.py"]
+                if not _probe(command):
+                    raise AlphaError("isolation_unavailable:bwrap")
             self.network = True
         elif self.unshare:
             self.network = _probe([self.unshare, "-rn", "true"])
         if require_network and not self.network:
             raise AlphaError("isolation_unavailable:network")
+
+    def _receipt(self, pid: int, mounts: list[tuple[str, str, str]]) -> dict:  # type: ignore[type-arg]
+        return {
+            "level": self.level.value,
+            "filesystem": "restricted" if self.level is IsolationLevel.RESTRICTED else "none",
+            "network": "enforced" if self.network else "not_required",
+            "user": "namespace" if self.level is IsolationLevel.RESTRICTED else "same_uid",
+            "rlimits": asdict(self.limits),
+            "timeout_s": self.timeout_s,
+            "max_output_bytes": self.max_output_bytes,
+            "output_truncated": False,
+            "pid": pid,
+            "env_allowlist": list(self.env_allowlist),
+            "mounts": mounts,
+            "source_readonly": self.level is IsolationLevel.RESTRICTED,
+            "claimed_identity": None,
+            "fixed_env": {"PYTHONHASHSEED": "0", "PYTHONIOENCODING": "utf-8"},
+        }
 
     def _limits(self) -> None:
         assert resource is not None

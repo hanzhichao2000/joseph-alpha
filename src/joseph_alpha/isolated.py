@@ -23,7 +23,6 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Sequence
-from dataclasses import asdict
 from pathlib import Path
 
 import pyarrow as pa  # type: ignore[import-untyped]
@@ -31,7 +30,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 from ._isolation_controls import IsolationControls, IsolationLevel, KernelSource
 from ._isolation_controls import ResourceLimits as ResourceLimits  # noqa: PLC0414
 from ._isolation_io import exchange
-from ._isolation_protocol import _capability
+from ._isolation_protocol import _capability, validate_failed_output, validate_input
 from .errors import AlphaError, KernelFailure
 from .kernel import FactorOutputSpec
 from .reference import Identity, validate_output
@@ -46,6 +45,7 @@ class IsolatedExecutor(IsolationControls):
         expected_identity: Identity | None = None,
         expected_outputs: Sequence[FactorOutputSpec] | None = None,
     ) -> pa.Table:
+        validate_input(table)
         sink = pa.BufferOutputStream()
         with pa.ipc.new_stream(sink, table.schema) as writer:
             writer.write_table(table)
@@ -110,29 +110,22 @@ class IsolatedExecutor(IsolationControls):
                 start_new_session=True,
                 preexec_fn=self._limits,  # noqa: PLW1509
             )
-            self.last_receipt = {
-                "level": self.level.value,
-                "filesystem": "restricted" if self.level is IsolationLevel.RESTRICTED else "none",
-                "network": "enforced" if self.network else "not_required",
-                "user": "namespace" if self.level is IsolationLevel.RESTRICTED else "same_uid",
-                "rlimits": asdict(self.limits),
-                "timeout_s": self.timeout_s,
-                "pid": child.pid,
-                "env_allowlist": list(self.env_allowlist),
-                "mounts": mounts,
-                "source_readonly": self.level is IsolationLevel.RESTRICTED,
-                "claimed_identity": None,
-                "fixed_env": {"PYTHONHASHSEED": "0", "PYTHONIOENCODING": "utf-8"},
-            }
+            self.last_receipt = self._receipt(child.pid, mounts)
             factor = expected_identity[0] if expected_identity else "unknown"
-            out, err = exchange(
-                child,
-                sink.getvalue().to_pybytes(),
-                self.timeout_s,
-                self.max_output_bytes,
-                factor,
-                self.level is IsolationLevel.RESTRICTED,
-            )
+            try:
+                out, err = exchange(
+                    child,
+                    sink.getvalue().to_pybytes(),
+                    self.timeout_s,
+                    self.max_output_bytes,
+                    factor,
+                    self.level is IsolationLevel.RESTRICTED,
+                )
+            except AlphaError as exc:
+                self.last_receipt["output_truncated"] = exc.code.startswith(
+                    "kernel_output_limit_exceeded:"
+                )
+                raise
             try:
                 status = json.loads(err)
                 if not isinstance(status, dict):
@@ -148,6 +141,8 @@ class IsolatedExecutor(IsolationControls):
                 and status.get("identity") != list(expected_identity)
             ):
                 raise AlphaError("kernel_identity_mismatch")
+            if status.get("status") == "invalid_output":
+                validate_failed_output(table, out, status, expected_identity, expected_outputs)
             if child.returncode or status.get("status") != "ok":
                 code = status.get("code")
                 message = status.get("message")

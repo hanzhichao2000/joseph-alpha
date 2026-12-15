@@ -85,7 +85,7 @@ def test_timeout():
 
 def test_wrong_row_count():
     source = "from joseph_alpha.kernels.sma import SimpleMovingAverageKernel\nclass Candidate(SimpleMovingAverageKernel):\n def compute(self, table):\n  return __import__('pyarrow').table({'sma': [1.0]})\nkernel = Candidate(2)\n"
-    with pytest.raises(AlphaError, match="kernel_failed"):
+    with pytest.raises(AlphaError, match="output_row_count_mismatch:sma"):
         executor().compute(table(), KernelSource(source), expected_identity=IDENTITY)
 
 

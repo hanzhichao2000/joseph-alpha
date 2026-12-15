@@ -27,7 +27,32 @@ def main() -> None:
         table = pa.ipc.open_stream(sys.stdin.buffer.read()).read_all()
         from .reference import ReferenceExecutor
 
-        result = ReferenceExecutor().compute(table, kernel)
+        class Capture:
+            capability = kernel.capability
+
+            def compute(self, value: pa.Table) -> pa.Table:
+                self.result = kernel.compute(value)
+                return self.result
+
+        capture = Capture()
+        try:
+            result = ReferenceExecutor().compute(table, capture)
+        except AlphaError:
+            if not hasattr(capture, "result") or not isinstance(capture.result, pa.Table):
+                raise
+            with pa.ipc.new_stream(sys.stdout.buffer, capture.result.schema) as writer:
+                writer.write_table(capture.result)
+            print(
+                json.dumps(
+                    {
+                        "status": "invalid_output",
+                        "identity": claimed,
+                        "capability": asdict(capability),
+                    }
+                ),
+                file=sys.stderr,
+            )
+            sys.exit(1)
         with pa.ipc.new_stream(sys.stdout.buffer, result.schema) as writer:
             writer.write_table(result)
         print(

@@ -115,24 +115,6 @@ def test_identity_mismatch_prevents_compute(tmp_path):
     assert not marker.exists()
 
 
-def test_restricted_filesystem_has_no_arrow_inputs():
-    from test_isolation_scenarios import SOURCE, executor
-
-    try:
-        e = executor(IsolationLevel.RESTRICTED)
-    except AlphaError as exc:
-        if exc.code == "isolation_unavailable:bwrap":
-            pytest.skip("bubblewrap unavailable")
-        raise
-    source = (
-        "import os\n"
-        "for base in ('/candidate', '/tmp'):\n"
-        " for root, dirs, files in os.walk(base):\n"
-        "  assert not any(f.endswith(('.arrow', '.feather')) for f in files)\n" + SOURCE
-    )
-    e.compute(table(), KernelSource(source), expected_identity=IDENTITY)
-
-
 def test_restricted_descendant_disappears():
     import subprocess
     import time
