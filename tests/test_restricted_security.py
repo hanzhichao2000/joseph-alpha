@@ -7,7 +7,6 @@ import pytest
 
 from joseph_alpha.errors import AlphaError
 from joseph_alpha.isolated import IsolatedExecutor, IsolationLevel, KernelSource, ResourceLimits
-from joseph_alpha.reference import ReferenceExecutor
 
 SOURCE = "from joseph_alpha.kernels.sma import SimpleMovingAverageKernel\nkernel = SimpleMovingAverageKernel(2)\n"
 
@@ -15,7 +14,6 @@ SOURCE = "from joseph_alpha.kernels.sma import SimpleMovingAverageKernel\nkernel
 def test_restricted_home_and_network():
     try:
         e = IsolatedExecutor(
-            ReferenceExecutor(),
             level=IsolationLevel.RESTRICTED,
             limits=ResourceLimits(5, 2**30, 2**20, 64),
             timeout_s=4,

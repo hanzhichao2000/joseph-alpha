@@ -5,7 +5,6 @@ import pytest
 
 from joseph_alpha.errors import AlphaError
 from joseph_alpha.isolated import IsolatedExecutor, IsolationLevel, KernelSource, ResourceLimits
-from joseph_alpha.reference import ReferenceExecutor
 
 SOURCE = "from joseph_alpha.kernels.sma import SimpleMovingAverageKernel\nkernel = SimpleMovingAverageKernel(2)\n"
 IDENTITY = ("sma", "1", "simple_moving_average")
@@ -13,7 +12,6 @@ IDENTITY = ("sma", "1", "simple_moving_average")
 
 def executor(level=IsolationLevel.PROCESS, **kwargs):
     return IsolatedExecutor(
-        ReferenceExecutor(),
         level=level,
         limits=ResourceLimits(5, 2**30, 2**20, 64),
         timeout_s=2,
@@ -87,7 +85,7 @@ def test_timeout():
 
 def test_wrong_row_count():
     source = "from joseph_alpha.kernels.sma import SimpleMovingAverageKernel\nclass Candidate(SimpleMovingAverageKernel):\n def compute(self, table):\n  return __import__('pyarrow').table({'sma': [1.0]})\nkernel = Candidate(2)\n"
-    with pytest.raises(AlphaError, match="output_row_count_mismatch:sma"):
+    with pytest.raises(AlphaError, match="kernel_failed"):
         executor().compute(table(), KernelSource(source), expected_identity=IDENTITY)
 
 
@@ -106,7 +104,7 @@ def test_restricted_source_is_readonly():
         if exc.code == "isolation_unavailable:bwrap":
             pytest.skip("bubblewrap unavailable")
         raise
-    with pytest.raises(AlphaError, match="kernel_execution_failed"):
+    with pytest.raises(AlphaError, match="kernel_failed"):
         e.compute(
             table(), KernelSource("open(__file__, 'w')\n" + SOURCE), expected_identity=IDENTITY
         )

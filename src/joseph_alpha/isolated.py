@@ -3,6 +3,10 @@
 Linux supports rlimits and bubblewrap where available. macOS supports rlimits but
 requires network isolation to be available or fails closed. Other platforms fail
 closed when rlimits are unavailable. Process level is not a filesystem boundary.
+This executor accepts KernelSource, not a Backend replacement. Explicitly allowlisted
+credentials are the caller’s choice and their names appear in the receipt. Process
+descendants that escape the process group cannot be reaped; restricted PID namespaces
+and die-with-parent terminate descendants.
 Using preexec_fn is not thread-safe; do not launch from a multithreaded process.
 When supported, child CPU affinity is restricted to one CPU so numerical libraries do
 not allocate many worker threads and exhaust a constrained RLIMIT_AS at startup.
@@ -15,7 +19,6 @@ from __future__ import annotations
 import json
 import math
 import os
-import signal
 import subprocess
 import sys
 import tempfile
@@ -27,8 +30,9 @@ import pyarrow as pa  # type: ignore[import-untyped]
 
 from ._isolation_controls import IsolationControls, IsolationLevel, KernelSource
 from ._isolation_controls import ResourceLimits as ResourceLimits  # noqa: PLC0414
+from ._isolation_io import exchange
 from ._isolation_protocol import _capability
-from .errors import AlphaError
+from .errors import AlphaError, KernelFailure
 from .kernel import FactorOutputSpec
 from .reference import Identity, validate_output
 
@@ -120,40 +124,58 @@ class IsolatedExecutor(IsolationControls):
                 "claimed_identity": None,
                 "fixed_env": {"PYTHONHASHSEED": "0", "PYTHONIOENCODING": "utf-8"},
             }
-            try:
-                out, err = child.communicate(sink.getvalue().to_pybytes(), timeout=self.timeout_s)
-            except subprocess.TimeoutExpired as exc:
-                os.killpg(child.pid, signal.SIGKILL)
-                child.communicate()
-                raise AlphaError(
-                    f"kernel_timeout:{expected_identity[0] if expected_identity else 'unknown'}"
-                ) from exc
+            factor = expected_identity[0] if expected_identity else "unknown"
+            out, err = exchange(
+                child,
+                sink.getvalue().to_pybytes(),
+                self.timeout_s,
+                self.max_output_bytes,
+                factor,
+                self.level is IsolationLevel.RESTRICTED,
+            )
             try:
                 status = json.loads(err)
                 if not isinstance(status, dict):
                     raise TypeError("invalid status")
             except (ValueError, TypeError, UnicodeDecodeError) as exc:
-                if child.returncode:
-                    raise AlphaError(f"kernel_failed:{child.returncode}") from exc
-                raise AlphaError("kernel_protocol_error") from exc
+                raise KernelFailure(
+                    "kernel_failed" if child.returncode else "kernel_protocol_error"
+                ) from exc
             self.last_receipt["claimed_identity"] = status.get("identity")
+            if (
+                expected_identity is not None
+                and status.get("identity") is not None
+                and status.get("identity") != list(expected_identity)
+            ):
+                raise AlphaError("kernel_identity_mismatch")
             if child.returncode or status.get("status") != "ok":
                 code = status.get("code")
-                if not isinstance(code, str):
-                    raise AlphaError("kernel_protocol_error")
-                raise AlphaError(code)
+                message = status.get("message")
+                raise KernelFailure(
+                    "kernel_failed",
+                    child_code=code if isinstance(code, str) else None,
+                    child_message=message if isinstance(message, str) else None,
+                )
             if expected_identity is not None and status.get("identity") != list(expected_identity):
                 raise AlphaError("kernel_identity_mismatch")
             try:
                 result = pa.ipc.open_stream(out).read_all()
                 capability = _capability(status["capability"])
             except (pa.ArrowException, KeyError, TypeError, ValueError) as exc:
-                raise AlphaError("kernel_protocol_error") from exc
+                raise KernelFailure("kernel_protocol_error") from exc
             self.last_receipt["claimed_outputs"] = status["capability"]["outputs"]
             self.last_receipt["declaration_source"] = (
                 "manifest" if expected_outputs is not None else "child"
             )
             factor_id = expected_identity[0] if expected_identity else capability.factor_id
+            if result.num_rows != table.num_rows:
+                raise AlphaError(f"output_row_count_mismatch:{factor_id}")
+            if (
+                not result.column_names
+                or result.column_names[0] != "end"
+                or not result["end"].equals(table["end"])
+            ):
+                raise KernelFailure("kernel_protocol_error")
             if expected_outputs is not None:
                 from dataclasses import replace
 
@@ -165,22 +187,5 @@ class IsolatedExecutor(IsolationControls):
                     for a, b in zip(capability.outputs, expected_outputs, strict=True)
                 ):
                     raise AlphaError(f"output_schema_mismatch:{factor_id}")
-                return validate_output(
-                    table, result, replace(capability, outputs=tuple(expected_outputs))
-                )
-            if result.num_rows != table.num_rows:
-                raise AlphaError(f"output_row_count_mismatch:{factor_id}")
-            if (
-                len(set(result.column_names)) != len(result.column_names)
-                or "end" in result.column_names
-                or any(
-                    col.null_count
-                    or not (pa.types.is_integer(col.type) or pa.types.is_floating(col.type))
-                    for col in result.columns
-                )
-            ):
-                raise AlphaError(f"output_schema_mismatch:{factor_id}")
-            return pa.Table.from_arrays(
-                [table["end"].combine_chunks(), *(col.combine_chunks() for col in result.columns)],
-                names=["end", *result.column_names],
-            )
+                capability = replace(capability, outputs=tuple(expected_outputs))
+            return validate_output(table, result.drop(["end"]), capability)

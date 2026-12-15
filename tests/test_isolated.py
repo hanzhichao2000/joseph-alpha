@@ -31,7 +31,6 @@ def test_trusted_kernel_parity():
         }
     )
     executor = IsolatedExecutor(
-        ReferenceExecutor(),
         level=IsolationLevel.PROCESS,
         limits=ResourceLimits(5, 2**30, 2**20, 64),
         timeout_s=2,

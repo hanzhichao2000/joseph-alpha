@@ -13,7 +13,6 @@ import joseph_alpha
 
 from .errors import AlphaError
 from .kernel import ParameterValue
-from .reference import Backend
 
 try:
     import resource
@@ -59,17 +58,26 @@ def _probe(command: list[str]) -> bool:
 class IsolationControls:
     def __init__(
         self,
-        backend: Backend,
         *,
         level: IsolationLevel,
         limits: ResourceLimits,
         timeout_s: float,
         require_network: bool = False,
         env_allowlist: tuple[str, ...] = ("PATH",),
+        max_output_bytes: int = 64 * 1024 * 1024,
     ) -> None:
         if resource is None:
             raise AlphaError("isolation_unavailable:rlimit")
-        self.backend, self.level, self.limits = backend, IsolationLevel(level), limits
+        if any(
+            key in {"PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONINSPECT"}
+            or key.startswith(("LD_", "DYLD_"))
+            for key in env_allowlist
+        ):
+            raise ValueError("unsafe environment allowlist")
+        if max_output_bytes < 1:
+            raise ValueError("max_output_bytes must be positive")
+        self.max_output_bytes = max_output_bytes
+        self.level, self.limits = IsolationLevel(level), limits
         self.timeout_s, self.env_allowlist = timeout_s, env_allowlist
         self.last_receipt: dict = {}  # type: ignore[type-arg]
         self.bwrap = shutil.which("bwrap")
@@ -77,34 +85,6 @@ class IsolationControls:
         self.network = False
         self.mounts = []
         if self.level is IsolationLevel.RESTRICTED:
-            if not self.bwrap or not _probe(
-                [
-                    self.bwrap,
-                    "--ro-bind",
-                    "/usr",
-                    "/usr",
-                    "--symlink",
-                    "usr/lib",
-                    "/lib",
-                    "--symlink",
-                    "usr/lib64",
-                    "/lib64",
-                    "--symlink",
-                    "usr/bin",
-                    "/bin",
-                    "--proc",
-                    "/proc",
-                    "--dev",
-                    "/dev",
-                    "--tmpfs",
-                    "/tmp",
-                    "--unshare-all",
-                    "--die-with-parent",
-                    "--",
-                    "true",
-                ]
-            ):
-                raise AlphaError("isolation_unavailable:bwrap")
             paths = [
                 Path("/usr"),
                 Path(sys.base_prefix).resolve(),
@@ -120,6 +100,39 @@ class IsolationControls:
                 self.mounts.append(
                     (str(target.parent.parent.resolve()), str(target.parent.parent), "ro")
                 )
+            if not self.bwrap:
+                raise AlphaError("isolation_unavailable:bwrap")
+            command = [self.bwrap]
+            for host, destination, _ in self.mounts:
+                command += ["--ro-bind", host, destination]
+            command += [
+                "--symlink",
+                "usr/lib",
+                "/lib",
+                "--symlink",
+                "usr/lib64",
+                "/lib64",
+                "--symlink",
+                "usr/bin",
+                "/bin",
+                "--proc",
+                "/proc",
+                "--dev",
+                "/dev",
+                "--tmpfs",
+                "/tmp",
+                "--unshare-all",
+                "--new-session",
+                "--die-with-parent",
+                "--chdir",
+                "/tmp",
+                "--",
+                sys.executable,
+                "-c",
+                "pass",
+            ]
+            if not _probe(command):
+                raise AlphaError("isolation_unavailable:bwrap")
             self.network = True
         elif self.unshare:
             self.network = _probe([self.unshare, "-rn", "true"])

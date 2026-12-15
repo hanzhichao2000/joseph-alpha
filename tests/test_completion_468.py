@@ -14,6 +14,12 @@ def test_prefix_including_nan_positions():
     full = e.compute(table(), KernelSource(SOURCE))
     prefix = e.compute(table().slice(0, 2), KernelSource(SOURCE))
     for name in full.column_names:
+        full_array = full[name].combine_chunks().slice(0, 2)
+        prefix_array = prefix[name].combine_chunks()
+        assert (
+            full_array.buffers()[1].to_pybytes()[: len(prefix_array.buffers()[1])]
+            == prefix_array.buffers()[1].to_pybytes()
+        )
         left = full[name].to_numpy()[:2]
         right = prefix[name].to_numpy()
         if name == "end":
@@ -52,5 +58,5 @@ def test_malformed_child_protocol():
 
 
 def test_child_exits_without_status():
-    with pytest.raises(AlphaError, match="kernel_failed:17"):
+    with pytest.raises(AlphaError, match="kernel_failed"):
         executor().compute(table(), KernelSource("import os\nos._exit(17)\n"))
