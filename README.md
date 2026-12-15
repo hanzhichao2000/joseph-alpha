@@ -79,3 +79,36 @@ The caller supplies scores available at decision time, matched forward labels,
 and pre-trade weights. Incomplete panels, odd or empty universes, non-finite
 numbers, returns of −100% or less and invalid long-only weights raise
 `ValueError`. Resolve the underlying input issue before comparing results.
+
+## Monthly walk-forward learning
+
+`joseph_alpha.learning.monthly_folds` takes strictly increasing local session
+dates and a start date on the first day of a calendar month. Each fold includes
+the preceding `train_months` of sessions, the test month's sessions, and an
+aware fit time on the last training session. Pass the complete calendar for
+the requested span. The split uses only supplied dates and rejects empty
+training or test windows. In this synthetic calendar the first test session
+follows a holiday.
+
+```python
+from datetime import UTC, date, datetime, time
+from joseph_alpha.learning import is_mature, monthly_folds
+
+sessions = [date(2023, 12, 28), date(2024, 1, 5), date(2024, 2, 2)]
+first, second = monthly_folds(
+    sessions, start_month=date(2024, 1, 1), months=2,
+    train_months=1, cutoff=time(16), tz=UTC,
+)
+assert first.fit_at == datetime(2023, 12, 28, 16, tzinfo=UTC)
+assert second.train_sessions == first.test_sessions
+
+exit_time = datetime(2023, 12, 28, 9, tzinfo=UTC)
+published = datetime(2023, 12, 28, 10, tzinfo=UTC)
+assert is_mature(exit_at=exit_time, available_at=published, fit_at=first.fit_at)
+assert not is_mature(exit_at=exit_time, available_at=None, fit_at=first.fit_at)
+```
+
+Call `is_mature` separately for each horizon. Use the latest publication
+time across all observations required for that target. Exit and publication
+must both have known offsets and occur strictly before the fit instant.
+A missing timestamp or equality at the cutoff excludes that target.
