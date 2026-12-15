@@ -38,7 +38,7 @@ def load_kernel(
     module.__package__ = ""
     sys.modules[name] = module
     try:
-        exec(compile(text, filename, "exec"), module.__dict__)  # noqa: S102
+        exec(compile(text, filename, "exec", dont_inherit=True), module.__dict__)  # noqa: S102
         if "kernel" in module.__dict__:
             kernel = cast(Kernel, module.kernel)
         elif "build_kernel" in module.__dict__:
