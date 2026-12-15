@@ -43,3 +43,39 @@ empty identities are rejected. Zero weights are retained. These targets contain
 no quantity: Mini owns subsequent order and funding decisions, while asset rules
 and fees remain outside Alpha. This path does not resolve futures contracts or
 read prices. The existing `WeightStrategy.build_targets` futures path is unchanged.
+
+## Offline factor evaluation
+
+Run the synthetic example from the checkout with Python 3.12.
+
+```sh
+uv sync --locked --extra dev
+.venv/bin/python -m joseph_alpha.factor_example > .venv/factor.json
+sha256sum .venv/factor.json
+```
+
+The JSON includes an example version, an input digest and four period records.
+Each record gives the score, label, portfolio and attribution for four synthetic
+assets. The seven consecutive sessions use a fictional calendar. The first
+session warms up the two-close moving average. The last two lack enough future
+opens to serve as signal dates.
+
+At close t, the reference executor computes the signal `close / SMA(2) - 1`.
+The strategy buys the upper half at equal weights at open t+1, then marks at
+open t+2. One-period labels use that same open-to-open return. Rank IC is
+cross-sectional Spearman correlation with average ranks for ties and null for
+constant scores or labels. Ties at the portfolio cutoff break by ascending
+symbol. Factor return is the upper minus lower equal-weight group return.
+The long-only NAV starts at one and compounds upper-group returns.
+Turnover is half the absolute weight change summed across assets and cash,
+including drift and initial investment, with no terminal liquidation.
+This diagnostic assumes fractional holdings, zero costs and zero slippage.
+
+The first period holds A and B. Rank IC is 1, the two groups return 2% and
+−2%, the spread is 4 percentage points and turnover is 100%.
+For another factor, pass three symbol-keyed mappings to
+`joseph_alpha.factor_example.evaluate(scores, returns, before)`.
+The caller supplies scores available at decision time, matched forward labels,
+and pre-trade weights. Incomplete panels, odd or empty universes, non-finite
+numbers, returns of −100% or less and invalid long-only weights raise
+`ValueError`. Resolve the underlying input issue before comparing results.
