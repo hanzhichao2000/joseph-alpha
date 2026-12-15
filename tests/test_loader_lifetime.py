@@ -10,7 +10,7 @@ from joseph_alpha.kernels.sma import SimpleMovingAverageKernel
 from joseph_alpha.loader import load_kernel
 from joseph_alpha.reference import ReferenceExecutor
 
-SOURCE = '''\
+SOURCE = """\
 from __future__ import annotations
 from dataclasses import dataclass, fields
 import pickle
@@ -34,11 +34,13 @@ class Candidate:
 
     def compute(self, table):
         assert typing.get_type_hints(type(self.capability))["next"] == Extra | None
-        assert pickle.loads(pickle.dumps(self.capability)) == self.capability
+        restored = pickle.loads(pickle.dumps(self.capability))
+        assert type(restored) is type(self.capability)
+        assert restored.fingerprint == self.capability.fingerprint
         return self.inner.compute(table)
 
 kernel = Candidate()
-'''
+"""
 
 
 def test_loaded_capability_forward_reference():
@@ -52,7 +54,9 @@ def test_loaded_capability_forward_reference():
 
 def test_loaded_capability_pickle_round_trip():
     capability = load_kernel(SOURCE).capability
-    assert pickle.loads(pickle.dumps(capability)) == capability
+    restored = pickle.loads(pickle.dumps(capability))
+    assert type(restored) is type(capability)
+    assert restored.fingerprint == capability.fingerprint
 
 
 @pytest.mark.parametrize("level", [IsolationLevel.PROCESS, IsolationLevel.RESTRICTED])

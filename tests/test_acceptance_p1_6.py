@@ -63,10 +63,8 @@ def test_empty_table_executor_parity(level):
     assert serialize(actual) == serialize(expected)
 
 
-def test_candidate_module_removed_after_success_and_failure():
+def test_candidate_module_removed_after_failure():
     before = set(sys.modules)
-    text = SMA_PATH.read_text(encoding="utf-8")
-    load_kernel(text, params={"window": 2})
     with pytest.raises(RuntimeError, match="candidate failed"):
         load_kernel("raise RuntimeError('candidate failed')")
     assert not {name for name in set(sys.modules) - before if name.startswith("_candidate_kernel_")}

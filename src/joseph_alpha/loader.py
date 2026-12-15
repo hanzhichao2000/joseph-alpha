@@ -21,6 +21,10 @@ def load_kernel(
     expected_identity: Identity | None = None,
     params: Mapping[str, ParameterValue] | None = None,
 ) -> Kernel:
+    """Load a kernel, retaining its module for process-lifetime class resolution.
+
+    Successful loads retain their modules indefinitely, so repeated loads grow memory.
+    """
     if isinstance(source, Path):
         text = source.read_text(encoding="utf-8")
         filename = str(source)
@@ -50,10 +54,11 @@ def load_kernel(
             if len(classes) != 1:
                 raise ValueError("source must define exactly one kernel class")
             kernel = cast(Kernel, classes[0](**dict(params or {})))
-    finally:
+        capability = kernel.capability
+        identity = (capability.factor_id, capability.algorithm_version, capability.kernel_id)
+        if expected_identity is not None and identity != expected_identity:
+            raise AlphaError("kernel_identity_mismatch")
+        return kernel
+    except BaseException:
         sys.modules.pop(name, None)
-    capability = kernel.capability
-    identity = (capability.factor_id, capability.algorithm_version, capability.kernel_id)
-    if expected_identity is not None and identity != expected_identity:
-        raise AlphaError("kernel_identity_mismatch")
-    return kernel
+        raise
