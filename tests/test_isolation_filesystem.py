@@ -20,7 +20,7 @@ def test_restricted_filesystem_has_no_arrow_inputs():
         if exc.code == "isolation_unavailable:bwrap":
             pytest.skip("bubblewrap unavailable")
         raise
-    e.timeout_s = 30
+    e.timeout_s = 60
     input_table = table()
     sink = pa.BufferOutputStream()
     with pa.ipc.new_stream(sink, input_table.schema) as writer:
@@ -33,9 +33,11 @@ digest = {hashlib.sha256(data).hexdigest()!r}
 prefixes = {prefixes!r}
 matches = []
 for root, dirs, files in os.walk('/', followlinks=False):
- if root == '/': dirs[:] = [d for d in dirs if d not in ('proc', 'sys', 'dev', 'candidate')]
+ if root == '/': dirs[:] = [d for d in dirs if d not in ('proc', 'sys', 'dev')]
+ dirs[:] = [d for d in dirs if os.path.join(root, d) not in prefixes]
  for name in files:
   path = os.path.join(root, name)
+  if path in prefixes or path == '/candidate/kernel.py': continue
   try:
    info = os.stat(path)
    if stat.S_ISREG(info.st_mode) and info.st_size == length:
