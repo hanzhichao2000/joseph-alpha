@@ -1,4 +1,4 @@
-import os
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -24,11 +24,30 @@ def test_restricted_home_and_network():
         if exc.code == "isolation_unavailable:bwrap":
             pytest.skip("bubblewrap unavailable")
         raise
-    secret = Path.home() / f".isolation-probe-{os.getpid()}"
-    secret.write_text("secret")
-    try:
+    home = Path.home()
+    with tempfile.TemporaryDirectory(prefix="isolation-probe-", dir=home) as directory:
+        secret = Path(directory) / "secret"
+        secret.write_text("secret")
+        paths = [Path(target) for _, target, _ in e.mounts]
+        ancestors = {}
+        for target in paths:
+            if not target.is_relative_to(home):
+                continue
+            for parent in target.parents:
+                if parent.is_relative_to(home) and parent not in paths:
+                    ancestors.setdefault(str(parent), set()).add(
+                        target.relative_to(parent).parts[0]
+                    )
+        expected = {key: sorted(value) for key, value in ancestors.items()}
         source = (
-            f"import os, socket\nassert not os.path.exists({str(secret)!r})\ns = socket.socket()\ns.settimeout(0.2)\nassert s.connect_ex(('1.1.1.1', 80)) != 0\ns.close()\n"
+            "from pathlib import Path\nimport socket\n"
+            f"expected = {expected!r}\n"
+            f"home = Path({str(home)!r})\n"
+            "assert set(p.name for p in home.iterdir()) <= set(expected.get(str(home), []))\n"
+            "for parent, names in expected.items():\n"
+            " assert set(p.name for p in Path(parent).iterdir()) <= set(names)\n"
+            f"try:\n Path({str(secret)!r}).read_text()\nexcept OSError:\n pass\nelse:\n raise AssertionError('host secret visible')\n"
+            "s = socket.socket()\ns.settimeout(0.2)\nassert s.connect_ex(('1.1.1.1', 80)) != 0\ns.close()\n"
             + SOURCE
         )
         table = pa.table(
@@ -36,5 +55,4 @@ def test_restricted_home_and_network():
         )
         e.compute(table, KernelSource(source))
         assert e.last_receipt["network"] == "enforced"
-    finally:
-        secret.unlink()
+        assert e.last_receipt["mounts"][:-1] == e.mounts

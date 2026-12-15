@@ -54,13 +54,13 @@ def test_restricted_receipt():
 
 
 def test_required_restricted_unavailable(monkeypatch):
-    monkeypatch.setattr("joseph_alpha.isolated._probe", lambda _: False)
+    monkeypatch.setattr("joseph_alpha._isolation_controls._probe", lambda _: False)
     with pytest.raises(AlphaError, match="isolation_unavailable:bwrap"):
         executor(IsolationLevel.RESTRICTED)
 
 
 def test_required_network_unavailable(monkeypatch):
-    monkeypatch.setattr("joseph_alpha.isolated._probe", lambda _: False)
+    monkeypatch.setattr("joseph_alpha._isolation_controls._probe", lambda _: False)
     with pytest.raises(AlphaError, match="isolation_unavailable:network"):
         executor(require_network=True)
 

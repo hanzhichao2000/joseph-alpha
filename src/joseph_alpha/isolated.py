@@ -4,174 +4,36 @@ Linux supports rlimits and bubblewrap where available. macOS supports rlimits bu
 requires network isolation to be available or fails closed. Other platforms fail
 closed when rlimits are unavailable. Process level is not a filesystem boundary.
 Using preexec_fn is not thread-safe; do not launch from a multithreaded process.
+When supported, child CPU affinity is restricted to one CPU so numerical libraries do
+not allocate many worker threads and exhaust a constrained RLIMIT_AS at startup.
+Receipt declaration_source is manifest when trusted expected_outputs are provided;
+otherwise it is child and claimed_outputs must not be treated as authorization.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
-import shutil
 import signal
 import subprocess
 import sys
 import tempfile
-from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
-from enum import Enum
+from collections.abc import Sequence
+from dataclasses import asdict
 from pathlib import Path
 
 import pyarrow as pa  # type: ignore[import-untyped]
 
-import joseph_alpha
-
+from ._isolation_controls import IsolationControls, IsolationLevel, KernelSource
+from ._isolation_controls import ResourceLimits as ResourceLimits  # noqa: PLC0414
+from ._isolation_protocol import _capability
 from .errors import AlphaError
-from .kernel import (
-    Capability,
-    ColumnSpec,
-    ContextWindow,
-    FactorOutputSpec,
-    FactorParameter,
-    ParameterValue,
-)
-from .reference import Backend, Identity, validate_output
-
-try:
-    import resource
-except ImportError:
-    resource = None  # type: ignore[assignment]
+from .kernel import FactorOutputSpec
+from .reference import Identity, validate_output
 
 
-class IsolationLevel(str, Enum):
-    PROCESS = "process"
-    RESTRICTED = "restricted"
-
-
-@dataclass(frozen=True)
-class ResourceLimits:
-    cpu: int
-    address_space: int
-    file_size: int
-    open_files: int
-
-
-@dataclass(frozen=True)
-class KernelSource:
-    source: str
-    params: Mapping[str, ParameterValue] | None = None
-
-
-def _probe(command: list[str]) -> bool:
-    try:
-        return (
-            subprocess.run(
-                command,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=3,
-                check=False,
-            ).returncode
-            == 0
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-
-
-def _capability(data: dict) -> Capability:  # type: ignore[type-arg]
-    window = data["context_window"]
-    return Capability(
-        data["factor_id"],
-        data["algorithm_version"],
-        data["kernel_id"],
-        tuple(FactorParameter(**v) for v in data["parameters"]),
-        tuple(ColumnSpec(**v) for v in data["source_columns"]),
-        tuple(FactorOutputSpec(**v) for v in data["outputs"]),
-        data["context_mode"],
-        ContextWindow(**window) if window is not None else None,
-    )
-
-
-class IsolatedExecutor:
-    def __init__(
-        self,
-        backend: Backend,
-        *,
-        level: IsolationLevel,
-        limits: ResourceLimits,
-        timeout_s: float,
-        require_network: bool = False,
-        env_allowlist: tuple[str, ...] = ("PATH",),
-    ) -> None:
-        if resource is None:
-            raise AlphaError("isolation_unavailable:rlimit")
-        self.backend, self.level, self.limits = backend, IsolationLevel(level), limits
-        self.timeout_s, self.env_allowlist = timeout_s, env_allowlist
-        self.last_receipt: dict = {}  # type: ignore[type-arg]
-        self.bwrap = shutil.which("bwrap")
-        self.unshare = shutil.which("unshare")
-        self.network = False
-        self.mounts = []
-        if self.level is IsolationLevel.RESTRICTED:
-            if not self.bwrap or not _probe(
-                [
-                    self.bwrap,
-                    "--ro-bind",
-                    "/usr",
-                    "/usr",
-                    "--symlink",
-                    "usr/lib",
-                    "/lib",
-                    "--symlink",
-                    "usr/lib64",
-                    "/lib64",
-                    "--symlink",
-                    "usr/bin",
-                    "/bin",
-                    "--proc",
-                    "/proc",
-                    "--dev",
-                    "/dev",
-                    "--tmpfs",
-                    "/tmp",
-                    "--unshare-all",
-                    "--die-with-parent",
-                    "--",
-                    "true",
-                ]
-            ):
-                raise AlphaError("isolation_unavailable:bwrap")
-            paths = [
-                Path("/usr"),
-                Path(sys.base_prefix).resolve(),
-                Path(sys.prefix).resolve(),
-                Path(joseph_alpha.__file__).resolve().parent.parent,
-            ]
-            link = Path(sys.executable).absolute()
-            target = Path(os.readlink(link)) if link.is_symlink() else link
-            if not target.is_absolute():
-                target = link.parent / target
-            self.mounts = [(str(path), str(path), "ro") for path in dict.fromkeys(paths)]
-            if target.parent.parent != target.parent.parent.resolve():
-                self.mounts.append(
-                    (str(target.parent.parent.resolve()), str(target.parent.parent), "ro")
-                )
-            self.network = True
-        elif self.unshare:
-            self.network = _probe([self.unshare, "-rn", "true"])
-        if require_network and not self.network:
-            raise AlphaError("isolation_unavailable:network")
-
-    def _limits(self) -> None:
-        assert resource is not None
-        if hasattr(os, "sched_getaffinity"):
-            os.sched_setaffinity(0, {min(os.sched_getaffinity(0))})
-        for kind, value in (
-            (resource.RLIMIT_CPU, self.limits.cpu),
-            (resource.RLIMIT_AS, self.limits.address_space),
-            (resource.RLIMIT_FSIZE, self.limits.file_size),
-            (resource.RLIMIT_NOFILE, self.limits.open_files),
-        ):
-            resource.setrlimit(kind, (value, value))
-
+class IsolatedExecutor(IsolationControls):
     def compute(
         self,
         table: pa.Table,
@@ -268,15 +130,25 @@ class IsolatedExecutor:
                 ) from exc
             try:
                 status = json.loads(err)
-            except (ValueError, UnicodeDecodeError) as exc:
-                raise AlphaError("kernel_execution_failed") from exc
+                if not isinstance(status, dict):
+                    raise TypeError("invalid status")
+            except (ValueError, TypeError, UnicodeDecodeError) as exc:
+                if child.returncode:
+                    raise AlphaError(f"kernel_failed:{child.returncode}") from exc
+                raise AlphaError("kernel_protocol_error") from exc
             self.last_receipt["claimed_identity"] = status.get("identity")
             if child.returncode or status.get("status") != "ok":
-                raise AlphaError(status.get("code", "kernel_execution_failed"))
+                code = status.get("code")
+                if not isinstance(code, str):
+                    raise AlphaError("kernel_protocol_error")
+                raise AlphaError(code)
             if expected_identity is not None and status.get("identity") != list(expected_identity):
                 raise AlphaError("kernel_identity_mismatch")
-            result = pa.ipc.open_stream(out).read_all()
-            capability = _capability(status["capability"])
+            try:
+                result = pa.ipc.open_stream(out).read_all()
+                capability = _capability(status["capability"])
+            except (pa.ArrowException, KeyError, TypeError, ValueError) as exc:
+                raise AlphaError("kernel_protocol_error") from exc
             self.last_receipt["claimed_outputs"] = status["capability"]["outputs"]
             self.last_receipt["declaration_source"] = (
                 "manifest" if expected_outputs is not None else "child"
@@ -285,8 +157,12 @@ class IsolatedExecutor:
             if expected_outputs is not None:
                 from dataclasses import replace
 
-                if tuple(asdict(v) for v in capability.outputs) != tuple(
-                    asdict(v) for v in expected_outputs
+                if len(capability.outputs) != len(expected_outputs) or any(
+                    (a.name, a.arrow_type, a.nullable) != (b.name, b.arrow_type, b.nullable)
+                    or not (
+                        a.default == b.default or (math.isnan(a.default) and math.isnan(b.default))
+                    )
+                    for a, b in zip(capability.outputs, expected_outputs, strict=True)
                 ):
                     raise AlphaError(f"output_schema_mismatch:{factor_id}")
                 return validate_output(
