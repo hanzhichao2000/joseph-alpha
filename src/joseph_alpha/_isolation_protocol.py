@@ -52,5 +52,3 @@ def validate_input(table: pa.Table) -> None:
         raise AlphaError("source_type_mismatch:end")
     if table["end"].null_count:
         raise AlphaError("source_nullability_mismatch:end")
-    if not table.num_rows:
-        raise AlphaError("source_row_count_invalid")

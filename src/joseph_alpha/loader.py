@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
+import sys
+import uuid
 from collections.abc import Mapping
 from pathlib import Path
 from types import ModuleType
@@ -24,13 +27,31 @@ def load_kernel(
     else:
         text = source
         filename = "<kernel>"
-    module = ModuleType("_candidate_kernel")
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    name = f"_candidate_kernel_{digest}_{uuid.uuid4().hex}"
+    module = ModuleType(name)
     module.__file__ = filename
-    exec(compile(text, filename, "exec"), module.__dict__)  # noqa: S102
-    if "kernel" in module.__dict__:
-        kernel = cast(Kernel, module.kernel)
-    else:
-        kernel = cast(Kernel, module.build_kernel(dict(params or {})))
+    module.__package__ = ""
+    sys.modules[name] = module
+    try:
+        exec(compile(text, filename, "exec"), module.__dict__)  # noqa: S102
+        if "kernel" in module.__dict__:
+            kernel = cast(Kernel, module.kernel)
+        elif "build_kernel" in module.__dict__:
+            kernel = cast(Kernel, module.build_kernel(dict(params or {})))
+        else:
+            classes = [
+                value
+                for value in module.__dict__.values()
+                if isinstance(value, type)
+                and value.__module__ == name
+                and callable(getattr(value, "compute", None))
+            ]
+            if len(classes) != 1:
+                raise ValueError("source must define exactly one kernel class")
+            kernel = cast(Kernel, classes[0](**dict(params or {})))
+    finally:
+        sys.modules.pop(name, None)
     capability = kernel.capability
     identity = (capability.factor_id, capability.algorithm_version, capability.kernel_id)
     if expected_identity is not None and identity != expected_identity:

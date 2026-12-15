@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import pyarrow as pa
@@ -9,7 +10,6 @@ from joseph_alpha.isolated import IsolationLevel, KernelSource
 from joseph_alpha.kernels.sma import SimpleMovingAverageKernel
 from joseph_alpha.loader import load_kernel
 from joseph_alpha.reference import ReferenceExecutor
-
 
 SMA_PATH = Path(__file__).resolve().parents[1] / "src/joseph_alpha/kernels/sma.py"
 
@@ -61,6 +61,15 @@ def test_empty_table_executor_parity(level):
     assert actual.num_rows == 0
     assert actual.schema == expected.schema
     assert serialize(actual) == serialize(expected)
+
+
+def test_candidate_module_removed_after_success_and_failure():
+    before = set(sys.modules)
+    text = SMA_PATH.read_text(encoding="utf-8")
+    load_kernel(text, params={"window": 2})
+    with pytest.raises(RuntimeError, match="candidate failed"):
+        load_kernel("raise RuntimeError('candidate failed')")
+    assert not {name for name in set(sys.modules) - before if name.startswith("_candidate_kernel_")}
 
 
 def test_future_annotations_dataclass_source_loads():
