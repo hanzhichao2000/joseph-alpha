@@ -167,7 +167,6 @@ accepted. Inverse-volatility weights require finite, strictly positive volatilit
 for every selected asset; missing or zero volatility raises `ValueError` rather
 than silently changing the selection. An empty selection returns `{}` for cash.
 Equal weighting one asset gives 100%.
-
 For the intended 2015–2024 replay, the caller must enforce the data cutoff:
 make decisions using information available through the prior close and trade at
 the next close. The caller also supplies the 100,000 initial capital and 5 bp
@@ -177,3 +176,25 @@ gate and asset mapping remain with the caller; these functions do not implement
 them. The existing futures `Allocation` protocol converts weights to quantities,
 while spot target assembly delegates allocation to its caller; neither is a
 replacement for these cross-sectional weight calculations.
+
+The same calculations are available as composable plugins via
+`joseph_alpha.components`. Registry keys select classes; factor references are
+caller-defined IDs, and the caller controls data admission and rebalance timing:
+
+```python
+from joseph_alpha.components import FACTORS, STRATEGIES, PORTFOLIOS
+
+factor = FACTORS["Momentum"](lookback=2)
+vol = FACTORS["Volatility"](lookback=2)
+strategy = STRATEGIES["TopK"]("momentum", k=2, threshold=0., rebalance_interval=5)
+portfolio = PORTFOLIOS["InverseVolatility"]("volatility")
+scores = {asset: factor.compute(prices) for asset, prices in closes.items()}
+selected = strategy.select(scores)
+weights = portfolio.allocate(selected, {asset: vol.compute(closes[asset]) for asset in selected})
+```
+
+Each factor requires exactly `lookback + 1` closes; momentum requires a lookback
+of at least one and volatility at least two. TopK selects scores strictly above
+its finite threshold, preserving input order for ties. `EqualWeight()` has a
+`None` factor and ignores its `vols` argument. Inverse volatility requires a
+nonempty factor ID and positive finite volatility for each selected asset.
