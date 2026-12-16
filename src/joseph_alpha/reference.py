@@ -9,7 +9,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 
 from .errors import AlphaError
-from .kernel import Kernel
+from .kernel import Capability, Kernel
 from .table import parse_arrow_type
 
 Identity = tuple[str, str, str]
@@ -76,18 +76,23 @@ class ReferenceExecutor:
                 raise AlphaError("source_order_violation:end")
 
         result = kernel.compute(table)
-        if result.column_names != [column.name for column in capability.outputs]:
-            raise AlphaError(f"output_schema_mismatch:{capability.factor_id}")
-        if result.num_rows != table.num_rows:
-            raise AlphaError(f"output_row_count_mismatch:{capability.factor_id}")
-        columns = [end.combine_chunks()]
-        for declaration in capability.outputs:
-            column = result[declaration.name]
-            if column.type != parse_arrow_type(declaration.arrow_type):
-                raise AlphaError(f"output_type_mismatch:{declaration.name}")
-            if column.null_count:
-                if not declaration.nullable:
-                    raise AlphaError(f"output_nullability_mismatch:{declaration.name}")
-                column = pc.fill_null(column, pa.scalar(declaration.default, type=column.type))
-            columns.append(column.combine_chunks())
-        return pa.Table.from_arrays(columns, names=["end", *(c.name for c in capability.outputs)])
+        return validate_output(table, result, capability)
+
+
+def validate_output(table: pa.Table, result: pa.Table, capability: Capability) -> pa.Table:
+    end = table["end"]
+    if result.column_names != [column.name for column in capability.outputs]:
+        raise AlphaError(f"output_schema_mismatch:{capability.factor_id}")
+    if result.num_rows != table.num_rows:
+        raise AlphaError(f"output_row_count_mismatch:{capability.factor_id}")
+    columns = [end.combine_chunks()]
+    for declaration in capability.outputs:
+        column = result[declaration.name]
+        if column.type != parse_arrow_type(declaration.arrow_type):
+            raise AlphaError(f"output_type_mismatch:{declaration.name}")
+        if column.null_count:
+            if not declaration.nullable:
+                raise AlphaError(f"output_nullability_mismatch:{declaration.name}")
+            column = pc.fill_null(column, pa.scalar(declaration.default, type=column.type))
+        columns.append(column.combine_chunks())
+    return pa.Table.from_arrays(columns, names=["end", *(c.name for c in capability.outputs)])
