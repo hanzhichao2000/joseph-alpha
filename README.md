@@ -132,3 +132,48 @@ then the moving average kernel consumes 60 returns. The result is an arithmetic
 mean in fractional units. The caller must admit one symbol's consecutive daily
 observations in chronological order at the requested cutoff. The calculation
 rejects incorrect lengths, nonpositive or nonfinite closes, and nonfinite results.
+
+## Composable daily factors and portfolio weights
+
+The pure functions below use only supplied observations and return strategy intent.
+They do not fetch data, place orders, size accounts, or apply fees. For example,
+using synthetic closes already admitted at the decision cutoff:
+
+```python
+from joseph_alpha.factors import momentum, volatility
+from joseph_alpha.portfolio import positive_top_k, equal_weight, inverse_volatility_weight
+
+closes = {"A": [100., 110., 120.], "B": [100., 105., 110.], "C": [100., 99., 98.]}
+scores = [(asset, momentum(prices)) for asset, prices in closes.items()]
+selected = positive_top_k(scores, 2)
+china_top1 = equal_weight(positive_top_k(scores, 1))
+china_top2 = equal_weight(selected)
+china_inverse_vol = inverse_volatility_weight(
+    selected, {asset: volatility(closes[asset]) for asset in selected}
+)
+# After a caller applies its own GEM hurdle and asset mapping:
+gem_single = equal_weight(["A"])
+cash = equal_weight([])  # {}
+```
+
+Momentum is last close / first close - 1. Volatility is the sample standard
+deviation of consecutive simple returns, per session (no annualization). Supply
+at least two closes for momentum and three for volatility; every close must be
+positive and finite. Missing, invalid, or insufficient observations raise
+`ValueError`; the caller must omit an asset with unavailable history before
+forming scores. Scores must be unique by asset and finite; nonpositive scores
+are excluded, ties retain input order, and fewer than K eligible assets are
+accepted. Inverse-volatility weights require finite, strictly positive volatility
+for every selected asset; missing or zero volatility raises `ValueError` rather
+than silently changing the selection. An empty selection returns `{}` for cash.
+Equal weighting one asset gives 100%.
+
+For the intended 2015–2024 replay, the caller must enforce the data cutoff:
+make decisions using information available through the prior close and trade at
+the next close. The caller also supplies the 100,000 initial capital and 5 bp
+per-side fees to its execution system. These pure functions cannot enforce time
+ordering or prevent future data from being supplied. GEM's absolute momentum
+gate and asset mapping remain with the caller; these functions do not implement
+them. The existing futures `Allocation` protocol converts weights to quantities,
+while spot target assembly delegates allocation to its caller; neither is a
+replacement for these cross-sectional weight calculations.
