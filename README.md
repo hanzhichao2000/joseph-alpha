@@ -112,3 +112,23 @@ Call `is_mature` separately for each horizon. Use the latest publication
 time across all observations required for that target. Exit and publication
 must both have known offsets and occur strictly before the fit instant.
 A missing timestamp or equality at the cutoff excludes that target.
+
+## Daily return factors
+
+Use `joseph_alpha.daily.bounded_demand(capability)` to obtain the input fields and
+window widths for one bounded kernel output. The width includes the current bar.
+Incremental kernels require explicit state and cannot infer a finite history here.
+
+```python
+from joseph_alpha.daily import mean_return, mean_return_demand
+
+fields, widths = mean_return_demand(60)  # ("close",), (2, 60)
+closes = [100.0 + day for day in range(61)]
+value = mean_return(closes, 60)
+```
+
+Apply widths from inner to outer. Two consecutive closes form each simple return,
+then the moving average kernel consumes 60 returns. The result is an arithmetic
+mean in fractional units. The caller must admit one symbol's consecutive daily
+observations in chronological order at the requested cutoff. The calculation
+rejects incorrect lengths, nonpositive or nonfinite closes, and nonfinite results.
