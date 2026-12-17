@@ -46,3 +46,7 @@ def test_invalid_component_inputs():
         PORTFOLIOS["InverseVolatility"]("vol").allocate(["A"], {})
     with pytest.raises(ValueError):
         PORTFOLIOS["InverseVolatility"]("")
+
+
+def test_threshold_does_not_round_distinct_scores_into_a_tie():
+    assert STRATEGIES["TopK"]("m", 1, -1, 1).select({"A": 0.0, "B": 1e-17}) == ["B"]

@@ -12,24 +12,8 @@ Each numeric column must have exactly one chunk and no nulls; NaN is preserved.
 Non-numeric columns, including `end`, are omitted. The views are read-only and
 retain the Arrow buffer; keep row coordinates separately when needed.
 
-For example, given a backend result `table`, a PyTorch consumer can create a
-`Dataset` and `DataLoader` without adding PyTorch as an alpha dependency:
-
-```python
-from joseph_alpha.table import to_numpy
-from torch.utils.data import DataLoader, Dataset
-
-views = to_numpy(table)
-
-class FactorRows(Dataset):
-    def __len__(self):
-        return len(views["factor"])
-
-    def __getitem__(self, index):
-        return views["factor"][index]
-
-loader = DataLoader(FactorRows(), batch_size=64, shuffle=False)
-```
+A PyTorch consumer can wrap these views in a `Dataset` and `DataLoader` without
+adding PyTorch as an alpha dependency.
 
 The view itself is zero-copy; batching or tensor conversion by PyTorch may copy.
 
@@ -146,13 +130,12 @@ from joseph_alpha.portfolio import positive_top_k, equal_weight, inverse_volatil
 closes = {"A": [100., 110., 120.], "B": [100., 105., 110.], "C": [100., 99., 98.]}
 scores = [(asset, momentum(prices)) for asset, prices in closes.items()]
 selected = positive_top_k(scores, 2)
-china_top1 = equal_weight(positive_top_k(scores, 1))
-china_top2 = equal_weight(selected)
-china_inverse_vol = inverse_volatility_weight(
+top_one = equal_weight(positive_top_k(scores, 1))
+top_two = equal_weight(selected)
+risk_weighted = inverse_volatility_weight(
     selected, {asset: volatility(closes[asset]) for asset in selected}
 )
-# After a caller applies its own GEM hurdle and asset mapping:
-gem_single = equal_weight(["A"])
+single_asset = equal_weight(["A"])
 cash = equal_weight([])  # {}
 ```
 
@@ -167,15 +150,10 @@ accepted. Inverse-volatility weights require finite, strictly positive volatilit
 for every selected asset; missing or zero volatility raises `ValueError` rather
 than silently changing the selection. An empty selection returns `{}` for cash.
 Equal weighting one asset gives 100%.
-For the intended 2015–2024 replay, the caller must enforce the data cutoff:
-make decisions using information available through the prior close and trade at
-the next close. The caller also supplies the 100,000 initial capital and 5 bp
-per-side fees to its execution system. These pure functions cannot enforce time
-ordering or prevent future data from being supplied. GEM's absolute momentum
-gate and asset mapping remain with the caller; these functions do not implement
-them. The existing futures `Allocation` protocol converts weights to quantities,
-while spot target assembly delegates allocation to its caller; neither is a
-replacement for these cross-sectional weight calculations.
+The caller controls the decision cutoff, execution timing, capital, fees and
+asset mapping. These functions cannot prevent future data from being supplied.
+Futures allocation converts weights to quantities; spot target assembly delegates
+allocation to its caller. Neither replaces cross-sectional weight calculations.
 
 The same calculations are available as composable plugins via
 `joseph_alpha.components`. Registry keys select classes; factor references are
@@ -198,3 +176,23 @@ of at least one and volatility at least two. TopK selects scores strictly above
 its finite threshold, preserving input order for ties. `EqualWeight()` has a
 `None` factor and ignores its `vols` argument. Inverse volatility requires a
 nonempty factor ID and positive finite volatility for each selected asset.
+
+## Point-in-time forecasts and snapshots
+
+`ExternalForecast(path, model_id=..., horizon=...)` reads a frozen CSV with
+columns `date,available_at,symbol,score,horizon,model_id,fold` and exposes its
+SHA-256 digest. `at(day, symbol, entry_at, decision_at=...)` requires aware
+timestamps: availability must be at or before the decision and strictly before
+entry. Unknown availability cannot be used; `timing_counts()` reports it. The
+caller supplies the actual executable entry time and is responsible for the
+source and availability of each observation.
+
+`factor_snapshot` combines caller-supplied timestamped price history, forecasts
+and `CompositeFactor` values at a decision time before or at entry. It excludes
+prices available after the decision and rejects prices at entry. A composite
+standardizes each component over their common symbols and combines them using
+normalized signed weights; constant components and insufficient overlap fail.
+`long_short_weights(scores, k=...)` selects disjoint top and bottom groups,
+assigning half gross exposure to each side; optional positive risk values give
+inverse-risk weights. Ties follow the caller's symbol order. These functions
+produce factor values and target weights, not executed trades.

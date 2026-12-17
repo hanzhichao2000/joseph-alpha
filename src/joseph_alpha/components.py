@@ -3,8 +3,10 @@
 from collections.abc import Mapping, Sequence
 from math import isfinite
 
+from .composite import CompositeFactor
 from .factors import momentum, volatility
-from .portfolio import equal_weight, inverse_volatility_weight, positive_top_k
+from .forecasts import ExternalForecast
+from .portfolio import equal_weight, inverse_volatility_weight
 
 
 def _positive_int(value: int, name: str, minimum: int = 1) -> None:
@@ -44,8 +46,11 @@ class TopK:
         _factor_id(factor)
         _positive_int(k, "k")
         _positive_int(rebalance_interval, "rebalance_interval")
-        if (isinstance(threshold, bool) or not isinstance(threshold, (int, float))
-                or not isfinite(threshold)):
+        if (
+            isinstance(threshold, bool)
+            or not isinstance(threshold, (int, float))
+            or not isfinite(threshold)
+        ):
             raise ValueError("threshold must be finite")
         self.factor = factor
         self.k = k
@@ -55,13 +60,18 @@ class TopK:
     def select(self, scores: Mapping[str, float]) -> list[str]:
         if not isinstance(scores, Mapping):
             raise TypeError("scores must be a mapping")
-        adjusted = []
+        eligible = []
         for asset, score in scores.items():
-            if (isinstance(score, bool) or not isinstance(score, (int, float))
-                    or not isfinite(score)):
+            if (
+                isinstance(score, bool)
+                or not isinstance(score, (int, float))
+                or not isfinite(score)
+            ):
                 raise ValueError("scores must be finite")
-            adjusted.append((asset, score - self.threshold))
-        return positive_top_k(adjusted, self.k)
+            _factor_id(asset)
+            if score > self.threshold:
+                eligible.append((asset, score))
+        return [asset for asset, _ in sorted(eligible, key=lambda pair: -pair[1])[: self.k]]
 
 
 class EqualWeight:
@@ -82,6 +92,11 @@ class InverseVolatility:
         return inverse_volatility_weight(selected, vols)
 
 
-FACTORS = {"Momentum": Momentum, "Volatility": Volatility}
+FACTORS = {
+    "Momentum": Momentum,
+    "Volatility": Volatility,
+    "CompositeFactor": CompositeFactor,
+    "ExternalForecast": ExternalForecast,
+}
 STRATEGIES = {"TopK": TopK}
 PORTFOLIOS = {"EqualWeight": EqualWeight, "InverseVolatility": InverseVolatility}
