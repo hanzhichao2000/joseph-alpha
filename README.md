@@ -12,24 +12,8 @@ Each numeric column must have exactly one chunk and no nulls; NaN is preserved.
 Non-numeric columns, including `end`, are omitted. The views are read-only and
 retain the Arrow buffer; keep row coordinates separately when needed.
 
-For example, given a backend result `table`, a PyTorch consumer can create a
-`Dataset` and `DataLoader` without adding PyTorch as an alpha dependency:
-
-```python
-from joseph_alpha.table import to_numpy
-from torch.utils.data import DataLoader, Dataset
-
-views = to_numpy(table)
-
-class FactorRows(Dataset):
-    def __len__(self):
-        return len(views["factor"])
-
-    def __getitem__(self, index):
-        return views["factor"][index]
-
-loader = DataLoader(FactorRows(), batch_size=64, shuffle=False)
-```
+A PyTorch consumer can wrap these views in a `Dataset` and `DataLoader` without
+adding PyTorch as an alpha dependency.
 
 The view itself is zero-copy; batching or tensor conversion by PyTorch may copy.
 
@@ -132,3 +116,83 @@ then the moving average kernel consumes 60 returns. The result is an arithmetic
 mean in fractional units. The caller must admit one symbol's consecutive daily
 observations in chronological order at the requested cutoff. The calculation
 rejects incorrect lengths, nonpositive or nonfinite closes, and nonfinite results.
+
+## Composable daily factors and portfolio weights
+
+The pure functions below use only supplied observations and return strategy intent.
+They do not fetch data, place orders, size accounts, or apply fees. For example,
+using synthetic closes already admitted at the decision cutoff:
+
+```python
+from joseph_alpha.factors import momentum, volatility
+from joseph_alpha.portfolio import positive_top_k, equal_weight, inverse_volatility_weight
+
+closes = {"A": [100., 110., 120.], "B": [100., 105., 110.], "C": [100., 99., 98.]}
+scores = [(asset, momentum(prices)) for asset, prices in closes.items()]
+selected = positive_top_k(scores, 2)
+top_one = equal_weight(positive_top_k(scores, 1))
+top_two = equal_weight(selected)
+risk_weighted = inverse_volatility_weight(
+    selected, {asset: volatility(closes[asset]) for asset in selected}
+)
+single_asset = equal_weight(["A"])
+cash = equal_weight([])  # {}
+```
+
+Momentum is last close / first close - 1. Volatility is the sample standard
+deviation of consecutive simple returns, per session (no annualization). Supply
+at least two closes for momentum and three for volatility; every close must be
+positive and finite. Missing, invalid, or insufficient observations raise
+`ValueError`; the caller must omit an asset with unavailable history before
+forming scores. Scores must be unique by asset and finite; nonpositive scores
+are excluded, ties retain input order, and fewer than K eligible assets are
+accepted. Inverse-volatility weights require finite, strictly positive volatility
+for every selected asset; missing or zero volatility raises `ValueError` rather
+than silently changing the selection. An empty selection returns `{}` for cash.
+Equal weighting one asset gives 100%.
+The caller controls the decision cutoff, execution timing, capital, fees and
+asset mapping. These functions cannot prevent future data from being supplied.
+Futures allocation converts weights to quantities; spot target assembly delegates
+allocation to its caller. Neither replaces cross-sectional weight calculations.
+
+The same calculations are available as composable plugins via
+`joseph_alpha.components`. Registry keys select classes; factor references are
+caller-defined IDs, and the caller controls data admission and rebalance timing:
+
+```python
+from joseph_alpha.components import FACTORS, STRATEGIES, PORTFOLIOS
+
+factor = FACTORS["Momentum"](lookback=2)
+vol = FACTORS["Volatility"](lookback=2)
+strategy = STRATEGIES["TopK"]("momentum", k=2, threshold=0., rebalance_interval=5)
+portfolio = PORTFOLIOS["InverseVolatility"]("volatility")
+scores = {asset: factor.compute(prices) for asset, prices in closes.items()}
+selected = strategy.select(scores)
+weights = portfolio.allocate(selected, {asset: vol.compute(closes[asset]) for asset in selected})
+```
+
+Each factor requires exactly `lookback + 1` closes; momentum requires a lookback
+of at least one and volatility at least two. TopK selects scores strictly above
+its finite threshold, preserving input order for ties. `EqualWeight()` has a
+`None` factor and ignores its `vols` argument. Inverse volatility requires a
+nonempty factor ID and positive finite volatility for each selected asset.
+
+## Point-in-time forecasts and snapshots
+
+`ExternalForecast(path, model_id=..., horizon=...)` reads a frozen CSV with
+columns `date,available_at,symbol,score,horizon,model_id,fold` and exposes its
+SHA-256 digest. `at(day, symbol, entry_at, decision_at=...)` requires aware
+timestamps: availability must be at or before the decision and strictly before
+entry. Unknown availability cannot be used; `timing_counts()` reports it. The
+caller supplies the actual executable entry time and is responsible for the
+source and availability of each observation.
+
+`factor_snapshot` combines caller-supplied timestamped price history, forecasts
+and `CompositeFactor` values at a decision time before or at entry. It excludes
+prices available after the decision and rejects prices at entry. A composite
+standardizes each component over their common symbols and combines them using
+normalized signed weights; constant components and insufficient overlap fail.
+`long_short_weights(scores, k=...)` selects disjoint top and bottom groups,
+assigning half gross exposure to each side; optional positive risk values give
+inverse-risk weights. Ties follow the caller's symbol order. These functions
+produce factor values and target weights, not executed trades.
