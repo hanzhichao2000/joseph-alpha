@@ -1,4 +1,6 @@
 README.md
+FUTURES.md
+MANIFEST.in
 pyproject.toml
 uv.lock
 src/joseph_alpha/*.py

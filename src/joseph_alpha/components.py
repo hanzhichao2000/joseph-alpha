@@ -1,11 +1,13 @@
 """Composable, data-access-free daily factor and portfolio plugins."""
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from math import isfinite
 
 from .composite import CompositeFactor
 from .factors import momentum, volatility
 from .forecasts import ExternalForecast
+from .identity import FuturesIdentity, align_selection_scores
 from .portfolio import equal_weight, inverse_volatility_weight
 
 
@@ -57,9 +59,14 @@ class TopK:
         self.threshold = threshold
         self.rebalance_interval = rebalance_interval
 
-    def select(self, scores: Mapping[str, float]) -> list[str]:
+    def select(
+        self, scores: Mapping[str, float], *, granularity: str | None = None,
+        identities: Mapping[str, FuturesIdentity] | None = None, as_of: datetime | None = None,
+    ) -> list[str]:
         if not isinstance(scores, Mapping):
             raise TypeError("scores must be a mapping")
+        scores = align_selection_scores(scores, granularity=granularity,
+                                        identities=identities, as_of=as_of)
         eligible = []
         for asset, score in scores.items():
             if (

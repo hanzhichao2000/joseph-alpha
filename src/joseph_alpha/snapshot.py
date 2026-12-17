@@ -7,6 +7,7 @@ from math import isfinite
 from .components import Momentum, Volatility
 from .composite import CompositeFactor
 from .forecasts import ExternalForecast, _instant
+from .identity import FuturesIdentity, align_selection_scores
 from .portfolio import equal_weight, inverse_volatility_weight
 
 
@@ -66,9 +67,19 @@ def factor_snapshot(
 
 
 def long_short_weights(
-    scores: Mapping[str, float], *, k: int, risk: Mapping[str, float] | None = None
+    scores: Mapping[str, float], *, k: int, risk: Mapping[str, float] | None = None,
+    granularity: str | None = None, identities: Mapping[str, FuturesIdentity] | None = None,
+    as_of: datetime | None = None,
 ) -> dict[str, float]:
-    """Half gross per side. Ties use the caller's universe order."""
+    """Require declared homogeneous keys or map every futures key to a contract."""
+    if identities is not None:
+        if risk is not None and set(risk) != set(scores):
+            raise ValueError("risk must cover the same keys as scores")
+        if risk is not None:
+            risk = align_selection_scores(risk, identities=identities, as_of=as_of)
+    scores = align_selection_scores(
+        scores, granularity=granularity, identities=identities, as_of=as_of
+    )
     if type(k) is not int or k < 1 or 2 * k > len(scores):
         raise ValueError("need two disjoint groups of k symbols")
     if any(type(x) not in (float, int) or not isfinite(x) for x in scores.values()):

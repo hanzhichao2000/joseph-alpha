@@ -129,8 +129,8 @@ from joseph_alpha.portfolio import positive_top_k, equal_weight, inverse_volatil
 
 closes = {"A": [100., 110., 120.], "B": [100., 105., 110.], "C": [100., 99., 98.]}
 scores = [(asset, momentum(prices)) for asset, prices in closes.items()]
-selected = positive_top_k(scores, 2)
-top_one = equal_weight(positive_top_k(scores, 1))
+selected = positive_top_k(scores, 2, granularity="asset")
+top_one = equal_weight(positive_top_k(scores, 1, granularity="asset"))
 top_two = equal_weight(selected)
 risk_weighted = inverse_volatility_weight(
     selected, {asset: volatility(closes[asset]) for asset in selected}
@@ -167,7 +167,7 @@ vol = FACTORS["Volatility"](lookback=2)
 strategy = STRATEGIES["TopK"]("momentum", k=2, threshold=0., rebalance_interval=5)
 portfolio = PORTFOLIOS["InverseVolatility"]("volatility")
 scores = {asset: factor.compute(prices) for asset, prices in closes.items()}
-selected = strategy.select(scores)
+selected = strategy.select(scores, granularity="asset")
 weights = portfolio.allocate(selected, {asset: vol.compute(closes[asset]) for asset in selected})
 ```
 
@@ -192,7 +192,9 @@ and `CompositeFactor` values at a decision time before or at entry. It excludes
 prices available after the decision and rejects prices at entry. A composite
 standardizes each component over their common symbols and combines them using
 normalized signed weights; constant components and insufficient overlap fail.
-`long_short_weights(scores, k=...)` selects disjoint top and bottom groups,
+`long_short_weights(scores, k=..., granularity="asset")` selects disjoint top and bottom groups,
 assigning half gross exposure to each side; optional positive risk values give
 inverse-risk weights. Ties follow the caller's symbol order. These functions
 produce factor values and target weights, not executed trades.
+
+See [futures identities and composite signals](FUTURES.md) for the explicit ranking boundary.

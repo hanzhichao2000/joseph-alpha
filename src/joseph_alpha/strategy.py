@@ -127,7 +127,10 @@ class Strategy:
         raise NotImplementedError("prepare must be implemented by the strategy")
 
 
-class WeightStrategy(Strategy):
+from ._composite_strategy import CompositeWeightStrategy
+
+
+class WeightStrategy(CompositeWeightStrategy, Strategy):
     name = "weight_strategy"
     target_kind: ClassVar[str] = "weights"
     products: ClassVar[tuple[str, ...]]
@@ -149,6 +152,8 @@ class WeightStrategy(Strategy):
             raise TypeError(
                 "build_targets is final: the sizing authority is the injected allocation"
             )
+        if "build_composite_targets" in cls.__dict__:
+            raise TypeError("build_composite_targets is final")
         if not isinstance(cls.clock, str) or not cls.clock.strip():
             raise ValueError("clock must be non-empty text")
         if not callable(cls.decide) or cls.decide is Strategy.decide:

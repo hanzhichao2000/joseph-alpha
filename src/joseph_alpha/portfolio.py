@@ -1,10 +1,16 @@
 """Pure cross-sectional selection and target weights."""
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from math import isfinite
 
+from .identity import FuturesIdentity, align_selection_scores
 
-def positive_top_k(scores: Sequence[tuple[str, float]], k: int) -> list[str]:
+
+def positive_top_k(
+    scores: Sequence[tuple[str, float]], k: int, *, granularity: str | None = None,
+    identities: Mapping[str, FuturesIdentity] | None = None, as_of: datetime | None = None,
+) -> list[str]:
     """Select positive scores, breaking ties by their input order."""
     if isinstance(k, bool) or not isinstance(k, int) or k < 1:
         raise ValueError("k must be a positive integer")
@@ -15,7 +21,10 @@ def positive_top_k(scores: Sequence[tuple[str, float]], k: int) -> list[str]:
         seen.add(asset)
         if isinstance(score, bool) or not isinstance(score, (int, float)) or not isfinite(score):
             raise ValueError("scores must be finite")
-    return [asset for asset, score in sorted(scores, key=lambda item: -item[1]) if score > 0][:k]
+    aligned = align_selection_scores(dict(scores), granularity=granularity,
+                                     identities=identities, as_of=as_of)
+    return [asset for asset, score in sorted(aligned.items(), key=lambda item: -item[1])
+            if score > 0][:k]
 
 
 def equal_weight(assets: Sequence[str]) -> dict[str, float]:
