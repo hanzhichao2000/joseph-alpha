@@ -48,8 +48,8 @@ def test_inputs_cut_at_decision(tmp_path):
 
 def test_two_sided_allocation():
     scores = {"A": 2, "B": 3, "C": 0, "D": -1}
-    assert long_short_weights(scores, k=1) == {"B": 0.5, "D": -0.5}
-    allocation = long_short_weights(scores, k=2, risk={"A": 1, "B": 2, "C": 3, "D": 6})
+    assert long_short_weights(scores, k=1, granularity="asset") == {"B": 0.5, "D": -0.5}
+    allocation = long_short_weights(scores, k=2, risk={"A": 1, "B": 2, "C": 3, "D": 6}, granularity="asset")
     assert allocation == pytest.approx({"A": 1 / 3, "B": 1 / 6, "C": -1 / 3, "D": -1 / 6})
     with pytest.raises(ValueError):
-        long_short_weights(scores, k=3)
+        long_short_weights(scores, k=3, granularity="asset")
