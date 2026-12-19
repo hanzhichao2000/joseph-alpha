@@ -1,5 +1,6 @@
 README.md
 FUTURES.md
+FACTOR_EVALUATION.md
 MANIFEST.in
 pyproject.toml
 uv.lock
