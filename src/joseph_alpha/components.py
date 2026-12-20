@@ -6,11 +6,13 @@ from math import isfinite
 
 from .composite import CompositeFactor
 from .composition import ComposedPortfolio
+from .exposure import FixedBudget
 from .factor_evaluation import _WindowEvaluation
 from .factors import momentum, volatility
 from .forecasts import ExternalForecast
 from .gem import GEM
 from .identity import FuturesIdentity, align_selection_scores
+from .multifactor import Carry, LongShort, MeanFactorRank, Skew
 from .portfolio import equal_weight, inverse_volatility_weight
 from .signals import (
     ReturnScore,
@@ -183,11 +185,14 @@ class InverseVolatility(ComposedPortfolio):
 
 
 FACTORS = {
+    "Carry": Carry,
+    "Skew": Skew,
     "Momentum": Momentum,
     "Volatility": Volatility,
     "CompositeFactor": CompositeFactor,
     "ExternalForecast": ExternalForecast,
 }
-SIGNAL_GENERATORS = {"ReturnScore": ReturnScore}
-STRATEGIES = {"TopK": TopK, "SelectAll": SelectAll, "GEM": GEM}
-PORTFOLIOS = {"EqualWeight": EqualWeight, "InverseVolatility": InverseVolatility}
+SIGNAL_GENERATORS = {"ReturnScore": ReturnScore, "MeanFactorRank": MeanFactorRank}
+STRATEGIES = {"TopK": TopK, "SelectAll": SelectAll, "GEM": GEM, "LongShort": LongShort}
+PORTFOLIOS = {"EqualWeight": EqualWeight, "InverseVolatility": InverseVolatility,
+              "FixedBudget": FixedBudget}

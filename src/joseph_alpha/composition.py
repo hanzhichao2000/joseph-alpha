@@ -49,10 +49,14 @@ class PortfolioDecision:
     as_of: datetime
     gross: float
     targets: tuple[LogicalTarget, ...]
+    unallocated: float = 0.0
 
     def __post_init__(self) -> None:
         _instant(self.as_of)
         _gross(self.gross)
+        _number(self.unallocated, "unallocated exposure")
+        if not 0 <= self.unallocated <= self.gross:
+            raise ValueError("unallocated exposure exceeds budget")
         targets = tuple(self.targets)
         seen: set[str] = set()
         for rank, target in enumerate(targets, 1):
@@ -72,7 +76,7 @@ class PortfolioDecision:
             total = fsum(abs(target.weight) for target in targets)
         except OverflowError as exc:
             raise ValueError("non-finite target weight") from exc
-        if targets and not abs(total - self.gross) <= 1e-9 * self.gross:
+        if targets and not abs(total + self.unallocated - self.gross) <= 1e-9 * self.gross:
             raise ValueError("target weights must sum to the gross exposure")
         object.__setattr__(self, "targets", targets)
 
@@ -99,16 +103,11 @@ def _shares(
     return dict(weights)
 
 
-def compose_decision(
-    allocate: Allocator, snapshots: Mapping[str, StrategySnapshot], *, as_of: datetime,
-    universe: Sequence[str], risk: Mapping[str, float] | None = None, gross: float = 1.0,
-    conflict: str = "reject",
-) -> PortfolioDecision:
-    """Aggregate attributed intents, weight the union once, then sign and scale once."""
-    if conflict != "reject":
-        raise ValueError(
-            f"conflict policy {conflict!r} has no implementation; only 'reject' is available"
-        )
+def _grouped(
+    snapshots: Mapping[str, StrategySnapshot], as_of: datetime, universe: Sequence[str],
+    risk: Mapping[str, float] | None,
+) -> dict[str, tuple[Contribution, ...]]:
+    """Check the whole boundary before allocation and order each source deterministically."""
     cutoff = _instant(as_of)
     order = declared_order(universe)
     if not isinstance(snapshots, Mapping):
@@ -132,16 +131,31 @@ def compose_decision(
     def priority(asset: str) -> tuple[int, int]:
         return min(intent.rank for _, intent in intents[asset]), order[asset]
 
-    selected = sorted(intents, key=priority)
-    weights = _shares(allocate, selected, risk)
+    return {
+        asset: tuple(Contribution(source, item.rank, item.direction, item.strength)
+                     for source, item in sorted(intents[asset]))
+        for asset in sorted(intents, key=priority)
+    }
+
+
+def compose_decision(
+    allocate: Allocator, snapshots: Mapping[str, StrategySnapshot], *, as_of: datetime,
+    universe: Sequence[str], risk: Mapping[str, float] | None = None, gross: float = 1.0,
+    conflict: str = "reject",
+) -> PortfolioDecision:
+    """Aggregate attributed intents, weight the union once, then sign and scale once."""
+    if conflict != "reject":
+        raise ValueError(
+            f"conflict policy {conflict!r} has no implementation; only 'reject' is available"
+        )
+    groups = _grouped(snapshots, as_of, universe, risk)
+    weights = _shares(allocate, list(groups), risk)
     for asset, share in weights.items():
         if gross * share == 0:
             raise ValueError(f"gross underflows to a zero weight for {asset}")
     targets = tuple(
-        LogicalTarget(rank, asset, intents[asset][0][1].direction * gross * weights[asset],
-                      tuple(Contribution(source, intent.rank, intent.direction, intent.strength)
-                            for source, intent in sorted(intents[asset])))
-        for rank, asset in enumerate(selected, 1)
+        LogicalTarget(rank, asset, items[0].direction * gross * weights[asset], items)
+        for rank, (asset, items) in enumerate(groups.items(), 1)
     )
     return PortfolioDecision(as_of, gross, targets)
 
