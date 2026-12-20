@@ -1,17 +1,12 @@
 # joseph-alpha
-
 Licensed under the Apache License, Version 2.0.
-
 To enable the local pre-push check, run `git config core.hooksPath .githooks`.
 Run the public boundary checks with `python3 tools/check_public.py`.
-
 ## Numeric views and PyTorch
-
 `to_numpy` returns zero-copy NumPy views for numeric columns of an Arrow table.
 Each numeric column must have exactly one chunk and no nulls; NaN is preserved.
 Non-numeric columns, including `end`, are omitted. The views are read-only and
 retain the Arrow buffer; keep row coordinates separately when needed.
-
 A PyTorch consumer can wrap these views in a `Dataset` and `DataLoader` without
 adding PyTorch as an alpha dependency.
 
@@ -197,4 +192,9 @@ assigning half gross exposure to each side; optional positive risk values give
 inverse-risk weights. Ties follow the caller's symbol order. These functions
 produce factor values and target weights, not executed trades.
 
-See [futures identities and composite signals](FUTURES.md) for the explicit ranking boundary.
+### Decision plugin roles
+`SIGNAL_GENERATORS`, `STRATEGIES` and `PORTFOLIOS` in `joseph_alpha.components` are decision plugin roles (protocols in `joseph_alpha.roles`): the host calls `klass(**params)`, then one method
+(`generate`, `publish`, `compose`) per boundary. Snapshots, composition, the futures universe
+mapping and legacy routes: [host interface](FUTURES.md#decision-plugin-roles); [factor evaluation](FACTOR_EVALUATION.md).
+
+GEM registration, class path and role requirements: [GEM](FUTURES.md#gem).
