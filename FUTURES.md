@@ -156,3 +156,16 @@ quantities), `build_spot_targets`, `factor_snapshot` with `long_short_weights`,
 and the `factor_example` evaluation portfolio. Their callers are the legacy Mini,
 DX and Pilot paths and this package's own tests. The sections above describe
 those routes.
+
+## GEM
+
+The registered `STRATEGIES["GEM"]` class is `joseph_alpha.gem.GEM` (also available via
+`joseph_alpha.components.GEM`). Construct it with `factor="score"`, `rebalance_interval=1`,
+`gate="us_gate"`, and `roles` mapping `us`, `international`, `bonds`, and `hurdle` to four
+distinct instrument identifiers. When the US score is strictly above the hurdle, it selects
+the higher-scoring equity; ties favor the US. Otherwise it selects bonds. The signal must contain
+all four scores; the trading universe must include the first three and exclude the hurdle.
+The read-only `auxiliary_instruments` tuple exposes the hurdle for the host to bind as a read-only
+signal observation. Missing scores fail the review rather than publishing an incomplete decision.
+The host owns scheduling, observation availability and execution; retrospective data does not
+establish when an observation was received.

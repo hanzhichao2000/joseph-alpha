@@ -9,6 +9,7 @@ from .composition import ComposedPortfolio
 from .factor_evaluation import _WindowEvaluation
 from .factors import momentum, volatility
 from .forecasts import ExternalForecast
+from .gem import GEM
 from .identity import FuturesIdentity, align_selection_scores
 from .portfolio import equal_weight, inverse_volatility_weight
 from .signals import (
@@ -188,5 +189,5 @@ FACTORS = {
     "ExternalForecast": ExternalForecast,
 }
 SIGNAL_GENERATORS = {"ReturnScore": ReturnScore}
-STRATEGIES = {"TopK": TopK, "SelectAll": SelectAll}
+STRATEGIES = {"TopK": TopK, "SelectAll": SelectAll, "GEM": GEM}
 PORTFOLIOS = {"EqualWeight": EqualWeight, "InverseVolatility": InverseVolatility}

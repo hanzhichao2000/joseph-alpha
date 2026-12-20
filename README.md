@@ -193,8 +193,8 @@ inverse-risk weights. Ties follow the caller's symbol order. These functions
 produce factor values and target weights, not executed trades.
 
 ### Decision plugin roles
-
-`SIGNAL_GENERATORS`, `STRATEGIES` and `PORTFOLIOS` in `joseph_alpha.components` are the decision
-plugin roles (protocols in `joseph_alpha.roles`): the host calls `klass(**params)`, then one method
+`SIGNAL_GENERATORS`, `STRATEGIES` and `PORTFOLIOS` in `joseph_alpha.components` are decision plugin roles (protocols in `joseph_alpha.roles`): the host calls `klass(**params)`, then one method
 (`generate`, `publish`, `compose`) per boundary. Snapshots, composition, the futures universe
 mapping and legacy routes: [host interface](FUTURES.md#decision-plugin-roles); [factor evaluation](FACTOR_EVALUATION.md).
+
+GEM registration, class path and role requirements: [GEM](FUTURES.md#gem).
