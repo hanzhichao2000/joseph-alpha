@@ -8,6 +8,7 @@ from .composite import CompositeFactor
 from .composition import ComposedPortfolio
 from .exposure import FixedBudget
 from .factor_evaluation import _WindowEvaluation
+from .factor_to_weight import FactorToWeight
 from .factors import momentum, volatility
 from .forecasts import ExternalForecast
 from .gem import GEM
@@ -193,6 +194,7 @@ FACTORS = {
     "ExternalForecast": ExternalForecast,
 }
 SIGNAL_GENERATORS = {"ReturnScore": ReturnScore, "MeanFactorRank": MeanFactorRank}
-STRATEGIES = {"TopK": TopK, "SelectAll": SelectAll, "GEM": GEM, "LongShort": LongShort}
+STRATEGIES = {"TopK": TopK, "SelectAll": SelectAll, "GEM": GEM, "LongShort": LongShort,
+              "FactorToWeight": FactorToWeight}
 PORTFOLIOS = {"EqualWeight": EqualWeight, "InverseVolatility": InverseVolatility,
               "FixedBudget": FixedBudget}
