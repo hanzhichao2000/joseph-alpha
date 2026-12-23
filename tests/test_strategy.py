@@ -139,3 +139,24 @@ def test_decision_rejects_neither_or_both(values):
     with pytest.raises(ValueError):
         strategy.record_decision(date(2025, 1, 2), datetime(2025, 1, 2), "A", **values)
     assert strategy.decisions == []
+
+
+def test_base_bind_factors_raises_not_implemented():
+    import subprocess
+    import sys
+
+    from joseph_alpha import Strategy
+
+    class Bare(Strategy):
+        name = "bare_bind"
+
+    with pytest.raises(NotImplementedError):
+        Bare().bind_factors({"prediction": object()})
+    code = (
+        "import sys\n"
+        "import joseph_alpha.strategy as s\n"
+        "bad = [m for m in sys.modules if m.startswith(('joseph_dal', 'joseph_mini', 'joseph_exec'))]\n"
+        "assert not bad, bad\n"
+        "assert 'bind_factors' in s.Strategy.__dict__\n"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)

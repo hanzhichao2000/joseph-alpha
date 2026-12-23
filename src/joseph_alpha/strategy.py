@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from inspect import getattr_static, signature
@@ -114,6 +114,9 @@ class Strategy:
             weight if weight is not None else quantity
         )
         self.decisions.append(record)
+
+    def bind_factors(self, factors: Mapping[str, Any]) -> None:
+        raise NotImplementedError("bind_factors must be implemented by the strategy")
 
     def demands(self, start: date, end: date) -> Any:
         raise NotImplementedError("demands must be implemented by the strategy")

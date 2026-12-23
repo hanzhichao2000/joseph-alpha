@@ -81,4 +81,6 @@ def test_roles_reject_retired_or_unimplemented_selections():
     with pytest.raises(ValueError, match='underflow'):
         tiny = PORTFOLIOS['EqualWeight'](gross=5e-324)
         tiny.compose({'decision': snapshot_}, as_of=T, universe=POOL)
-    assert 'SignTrend' not in STRATEGIES and set(STRATEGIES) == {'TopK', 'SelectAll', 'GEM', 'LongShort'}
+    assert 'SignTrend' not in STRATEGIES and set(STRATEGIES) == {
+        'TopK', 'SelectAll', 'GEM', 'LongShort', 'FactorToWeight',
+    }
