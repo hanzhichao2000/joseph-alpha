@@ -73,6 +73,7 @@ class FactorToWeight(WeightStrategy):
         self._all_dates: list[date] = []
         self._open_disjoint: dict[str, WindowSpec] = {}
         self._tranches: dict[str, list[WindowSpec]] = {}
+        self._latched_view_terminals: dict[str, list[tuple[int, str, date]]] = {}
 
     def bind_factors(self, factors: Mapping[str, Any]) -> None:
         if self.factor not in factors:
@@ -105,6 +106,7 @@ class FactorToWeight(WeightStrategy):
         self.skipped_signals = []
         self._open_disjoint = {}
         self._tranches = {product: [] for product in self.products}
+        self._latched_view_terminals = {}
 
     def demands(self, start: date, end: date) -> list[Demand]:
         clock = self.clock

@@ -43,6 +43,19 @@ def skip_record(
     }
 
 
+def latch_view_terminals(
+    latched: dict[str, list[Terminal]], view_terms: list[tuple[str, int, str, date]]
+) -> dict[str, list[Terminal]]:
+    """Latch observed view terminals immutably; omission never cancels, min e_idx wins."""
+    merged: dict[str, list[Terminal]] = {p: list(items) for p, items in latched.items()}
+    for product, idx, reason, exit_day in view_terms:
+        entry = (idx, reason, exit_day)
+        entries = merged.setdefault(product, [])
+        if entry not in entries:
+            entries.append(entry)
+    return merged
+
+
 def partial_cut_fields(
     st: FactorToWeight, cut_windows: list[WindowSpec], reason: str, exit_day: date
 ) -> dict[str, Any]:

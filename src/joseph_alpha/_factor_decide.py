@@ -17,6 +17,7 @@ from ._factor_rules import WindowSpec, parse_view_terminals
 from ._factor_terminal import (
     Terminal,
     admissible,
+    latch_view_terminals,
     partial_cut_fields,
     skip_fields,
     skip_record,
@@ -155,14 +156,12 @@ def compute_decisions(st: FactorToWeight, as_of: datetime, view: Any) -> list[tu
     skips: list[dict[str, Any]] = []
     next_open: dict[str, WindowSpec] = {}
     next_tranches: dict[str, list[WindowSpec]] = {}
+    next_latched = latch_view_terminals(st._latched_view_terminals, view_terms)
 
     for product in st.products:
-        known_list: list[Terminal] = [
-            (st.session_index[d], r, d) for d, r in st._cfg.terminal_events.get(product, [])
-        ]
-        known_list.extend(
-            (idx, reason, exit_d)
-            for p, idx, reason, exit_d in view_terms if p == product
+        known_list: list[Terminal] = (
+            [(st.session_index[d], r, d) for d, r in st._cfg.terminal_events.get(product, [])]
+            + next_latched.get(product, [])
         )
         known = min(known_list, key=lambda item: item[0]) if known_list else None
         if st.scheduling == "disjoint":
@@ -191,5 +190,6 @@ def compute_decisions(st: FactorToWeight, as_of: datetime, view: Any) -> list[tu
     st._open_disjoint = next_open
     if st.scheduling == "tranche":
         st._tranches = next_tranches
+    st._latched_view_terminals = next_latched
     st.last_session = day
     return results
