@@ -100,7 +100,7 @@ wheels = [
 
 [[package]]
 name = "joseph-alpha"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "." }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -118,7 +118,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "joseph-api", marker = "extra == 'dev'", git = "https://github.com/hanzhichao2000/joseph-api.git?rev=c4961a3c4fe152d7aed94eb9b61e501daac78c95" },
+    { name = "joseph-api", marker = "extra == 'dev'", git = "https://github.com/hanzhichao2000/joseph-api.git?rev=v0.2.2" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=2.4.1" },
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "pyarrow", specifier = ">=26.0.1" },
@@ -129,8 +129,8 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "joseph-api"
-version = "0.1.2"
-source = { git = "https://github.com/hanzhichao2000/joseph-api.git?rev=c4961a3c4fe152d7aed94eb9b61e501daac78c95#c4961a3c4fe152d7aed94eb9b61e501daac78c95" }
+version = "0.2.2"
+source = { git = "https://github.com/hanzhichao2000/joseph-api.git?rev=v0.2.2#adcf41e7ef6b98c36a0c8849e7ac9a570d71c860" }
 dependencies = [
     { name = "pydantic" },
 ]
