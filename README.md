@@ -197,4 +197,4 @@ produce factor values and target weights, not executed trades.
 (`generate`, `publish`, `compose`) per boundary. Snapshots, composition, the futures universe
 mapping and legacy routes: [host interface](FUTURES.md#decision-plugin-roles); [factor evaluation](FACTOR_EVALUATION.md).
 
-GEM registration, class path and role requirements: [GEM](FUTURES.md#gem).
+GEM registration, class path and role requirements: [GEM](FUTURES.md#gem). [Verified model releases](MODEL_RELEASE.md).
