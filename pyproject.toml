@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "joseph-alpha"
-version = "0.4.1"
+version = "0.4.2"
 description = "Factor protocols and reference backend"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -16,7 +16,7 @@ dev = [
     "pytest>=8",
     "ruff>=0.17.6",
     "mypy>=2.4.1",
-    "joseph-api @ git+https://github.com/hanzhichao2000/joseph-api.git@v0.2.2",
+    "joseph-api @ git+https://github.com/hanzhichao2000/joseph-api.git@v0.2.3",
 ]
 
 [tool.setuptools.packages.find]
